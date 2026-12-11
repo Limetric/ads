@@ -127,8 +127,8 @@ ads google keywords search-terms             # what people actually searched
 ads google search --query 'SELECT campaign.id, campaign.name FROM campaign LIMIT 10' | jq
 ```
 
-Reads print JSON by default; `--format table` and `--format csv` work on every
-row-returning read.
+API reads print JSON by default. Use `--format table` or `--format csv` for
+API reads that return rows.
 
 `ads google search` takes a raw [GAQL](https://developers.google.com/google-ads/api/docs/query/overview)
 query, which is the escape hatch when no dedicated tool covers what you need.
@@ -143,6 +143,25 @@ ads confirm a1b2c3d4e5f6a7b8
 
 Costs and bids are in **micros** — 5000000 micros is 5 units of the account's
 currency. `ads google accounts info` reports which currency that is.
+
+## Auction Insights
+
+Google restricts competitor Auction Insights metrics in the
+[public Ads API](https://developers.google.com/google-ads/api/fields/v23/metrics#metrics.auction_insight_search_impression_share).
+Open the [Auction Insights report](https://support.google.com/google-ads/answer/2579754?hl=en)
+in Google Ads and select the date range and scope you need. Choose the plain
+**.csv** download option and use English column labels. Read the export locally
+without Google Ads credentials.
+
+```bash
+ads google auction-insights 'Auction insights report.csv' | jq '.rows[]'
+```
+
+Use `-` to read CSV from stdin. The command recognizes `Display URL domain` and
+`Shop display name` as advertiser columns. JSON rows use the exported column
+labels and preserve values such as `< 10%` and `--` verbatim. The output also
+includes the column order and any report metadata that appears before the CSV
+header.
 
 ## Tool coverage
 

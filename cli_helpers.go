@@ -11,8 +11,8 @@ import (
 )
 
 // newGoogleClient builds a Google Ads API client from the resolved
-// configuration (the global --config flag plus the environment). Shared by
-// every `ads google` subcommand and by the MCP server's google_* tools.
+// configuration (the global --config flag plus the environment). The CLI and
+// MCP tools share it when they call the Google Ads API.
 func newGoogleClient(ctx context.Context) (*Client, error) {
 	cfg, err := loadGoogleConfig(configPath)
 	if err != nil {
