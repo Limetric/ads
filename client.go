@@ -378,7 +378,7 @@ func (c *Client) Search(ctx context.Context, customerID, query string) ([]json.R
 			if apiErr, ok := err.(*apiStatusError); ok && (apiErr.status == http.StatusBadRequest || apiErr.status == http.StatusForbidden) {
 				message := strings.ToLower(apiErr.Error())
 				if strings.Contains(message, "metrics.auction_insight_") || strings.Contains(message, "segments.auction_insight_domain") {
-					return nil, fmt.Errorf("%w. For competitor Auction Insights, export the report as CSV in Google Ads and run `ads google auction-insights <csv-file>`", err)
+					return nil, fmt.Errorf("%w. For competitor Auction Insights, choose the plain .csv download option in Google Ads and run `ads google auction-insights <csv-file>`", err)
 				}
 			}
 			return nil, err

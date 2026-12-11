@@ -53,6 +53,8 @@ func TestReadAuctionInsightsCSV(t *testing.T) {
 	}{
 		{"header only", "Display URL domain,Impression share\n", ""},
 		{"wrong report", "Campaign,Impressions\nExample,100\n", "missing Display URL domain"},
+		{"UTF-16LE Excel export", "\xff\xfeD\x00", "Choose the plain .csv download option"},
+		{"UTF-16BE export", "\xfe\xff\x00D", "Choose the plain .csv download option"},
 		{"duplicate column", "Display URL domain,Impression share,Impression share\n", "repeats column"},
 		{"truncated row", "Display URL domain,Impression share\nexample.com\n", "wrong number of fields"},
 	} {
@@ -68,5 +70,22 @@ func TestReadAuctionInsightsCSV(t *testing.T) {
 				t.Fatalf("expected an empty report, got %#v, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestReadAuctionInsightsCSV_Shopping(t *testing.T) {
+	input := "Shopping Auction Insights\nWeek,Shop display name,Shopping overlap rate\n2026-11-02,\"Example, Inc.\",21.00%\n"
+	got, err := readAuctionInsightsCSV(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := auctionInsightsExport{
+		Preamble: [][]string{{"Shopping Auction Insights"}},
+		Columns:  []string{"Week", "Shop display name", "Shopping overlap rate"},
+		RowCount: 1,
+		Rows:     []map[string]string{{"Week": "2026-11-02", "Shop display name": "Example, Inc.", "Shopping overlap rate": "21.00%"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parsed Shopping export = %#v, want %#v", got, want)
 	}
 }

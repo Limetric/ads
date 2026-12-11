@@ -20,8 +20,13 @@ type auctionInsightsExport struct {
 
 func readAuctionInsightsCSV(input io.Reader) (auctionInsightsExport, error) {
 	buffered := bufio.NewReader(input)
-	if prefix, _ := buffered.Peek(3); string(prefix) == "\ufeff" {
+	peek, _ := buffered.Peek(3)
+	prefix := string(peek)
+	switch {
+	case prefix == "\ufeff":
 		_, _ = buffered.Discard(3)
+	case strings.HasPrefix(prefix, "\xff\xfe"), strings.HasPrefix(prefix, "\xfe\xff"):
+		return auctionInsightsExport{}, fmt.Errorf("UTF-16 CSV export. Choose the plain .csv download option in Google Ads")
 	}
 	r := csv.NewReader(buffered)
 	r.FieldsPerRecord = -1 // Google can put the report title and date range above the header.
@@ -29,13 +34,14 @@ func readAuctionInsightsCSV(input io.Reader) (auctionInsightsExport, error) {
 	for result.Columns == nil {
 		record, err := r.Read()
 		if err == io.EOF {
-			return auctionInsightsExport{}, fmt.Errorf("missing Display URL domain column. Download the Auction Insights report as CSV from Google Ads in English")
+			return auctionInsightsExport{}, fmt.Errorf("missing Display URL domain or Shop display name column. Download the English Auction Insights report using the plain .csv option in Google Ads")
 		}
 		if err != nil {
 			return auctionInsightsExport{}, fmt.Errorf("read CSV header: %w", err)
 		}
 		for _, column := range record {
-			if strings.EqualFold(strings.TrimSpace(column), "Display URL domain") {
+			label := strings.ToLower(strings.TrimSpace(column))
+			if label == "display url domain" || label == "shop display name" {
 				result.Columns = record
 				break
 			}
@@ -78,7 +84,7 @@ func readAuctionInsightsCSV(input io.Reader) (auctionInsightsExport, error) {
 var auctionInsightsCmd = &cobra.Command{
 	Use:   "auction-insights <csv-file|->",
 	Short: "Read a Google Ads Auction Insights CSV export as JSON",
-	Long:  "Download the Auction Insights report as CSV from Google Ads in English. Pass its path or use - to read CSV from stdin.",
+	Long:  "Download the English Auction Insights report using the plain .csv option in Google Ads. Pass its path or use - to read CSV from stdin.",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path := args[0]

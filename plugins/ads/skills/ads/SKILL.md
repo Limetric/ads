@@ -45,10 +45,10 @@ Tips:
 - Read commands take `--format table|csv` when the user wants a table or
   spreadsheet instead of JSON.
 
-Google restricts competitor Auction Insights fields in the public API. If the
-user supplies an English-language CSV export from Google Ads Auction Insights,
-read it with `ads google auction-insights <csv-file>` and use the JSON rows.
-If the export is missing, ask for the CSV for the relevant scope and dates.
+Google restricts competitor Auction Insights fields in the public API. Read
+English-language reports downloaded with the plain `.csv` option in Google Ads
+using `ads google auction-insights <csv-file>`. If the export is missing, ask
+for the plain `.csv` for the relevant scope and dates.
 
 ## Making changes (always previews first)
 

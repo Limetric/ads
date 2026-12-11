@@ -149,16 +149,19 @@ currency. `ads google accounts info` reports which currency that is.
 Google restricts competitor Auction Insights metrics in the
 [public Ads API](https://developers.google.com/google-ads/api/fields/v23/metrics#metrics.auction_insight_search_impression_share).
 Open the [Auction Insights report](https://support.google.com/google-ads/answer/2579754?hl=en)
-in Google Ads, select the date range and scope you need, and download the CSV
-with English column labels. Read the export locally without Google Ads credentials.
+in Google Ads and select the date range and scope you need. Choose the plain
+**.csv** download option and use English column labels. Read the export locally
+without Google Ads credentials.
 
 ```bash
 ads google auction-insights 'Auction insights report.csv' | jq '.rows[]'
 ```
 
-Use `-` to read CSV from stdin. JSON rows use the exported column labels and
-preserve values such as `< 10%` and `--` verbatim. The output also includes the
-column order and any report metadata that appears before the CSV header.
+Use `-` to read CSV from stdin. The command recognizes `Display URL domain` and
+`Shop display name` as advertiser columns. JSON rows use the exported column
+labels and preserve values such as `< 10%` and `--` verbatim. The output also
+includes the column order and any report metadata that appears before the CSV
+header.
 
 ## Tool coverage
 
