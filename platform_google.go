@@ -23,10 +23,10 @@ var googlePlatform = registerPlatform(&Platform{
 	Title: "Google Ads",
 	Short: "Google Ads campaign management",
 
-	// Keep this list in sync with addGoogleTools in mcp_google.go — every tool
-	// is exposed both ways, backed by the same handler.
+	// Keep the API tools in sync with addGoogleTools in mcp_google.go.
 	Commands: []*cobra.Command{
 		searchCmd,
+		auctionInsightsCmd, // Local CSV import.
 		accountsCmd,
 		budgetCmd,
 		campaignsCmd,

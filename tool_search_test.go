@@ -76,6 +76,26 @@ func TestRunSearch_APIError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "bad field") {
 		t.Fatalf("expected API error surfaced, got %v", err)
 	}
+	if strings.Contains(err.Error(), "auction-insights") {
+		t.Fatalf("unrelated API error includes Auction Insights guidance: %v", err)
+	}
+}
+
+func TestRunSearch_AuctionInsightsAPIError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"bad field","details":[{"errors":[{"errorCode":{"queryError":"PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE"},"message":"Cannot select metrics.auction_insight_search_impression_share"}]}]}}`))
+	}))
+	defer srv.Close()
+
+	_, err := runSearch(context.Background(), newTestClient(t, srv), SearchArgs{
+		CustomerID: "1234567890",
+		Query:      "SELECT metrics.auction_insight_search_impression_share FROM campaign",
+	})
+	if err == nil || !strings.Contains(err.Error(), "PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE") ||
+		!strings.Contains(err.Error(), "ads google auction-insights <csv-file>") {
+		t.Fatalf("expected original API error and CSV guidance, got %v", err)
+	}
 }
 
 func TestRunSearch_RejectsBadQuery(t *testing.T) {

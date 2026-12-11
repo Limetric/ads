@@ -108,6 +108,9 @@ platform cannot register an unnamespaced tool by omission.
 All 26 top-level tool commands move under `ads google` unchanged — 49 runnable
 commands in total. The subcommand trees below each are untouched.
 
+The local CSV reader [`ads google auction-insights`](google.md#auction-insights)
+is a CLI utility for Google Ads exports.
+
 | Old | New |
 | --- | --- |
 | `goads accounts` | `ads google accounts` |
