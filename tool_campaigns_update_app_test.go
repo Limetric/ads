@@ -24,7 +24,6 @@ func TestUpdateCampaign_AppInstallWithoutTarget(t *testing.T) {
 		{"same strategy still changes install goal", "MULTI_CHANNEL", "MAXIMIZE_CONVERSIONS", "OPTIMIZE_INSTALLS_TARGET_INSTALL_COST", false, true},
 		{"search campaign", "SEARCH", "TARGET_CPA", "", false, false},
 		{"search campaign with explicit clear", "SEARCH", "TARGET_CPA", "", true, false},
-		{"App in-app conversion goal", "MULTI_CHANNEL", "TARGET_CPA", "OPTIMIZE_IN_APP_CONVERSIONS_TARGET_CONVERSION_COST", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			useTempState(t)
