@@ -137,6 +137,8 @@ type appConversionAction struct {
 	Category     string
 	Status       string
 	ResourceName string
+	Type         string
+	AppID        string
 }
 
 func (a appConversionAction) label() string { return fmt.Sprintf("%q (ID %s)", a.Name, a.ID) }
@@ -152,7 +154,8 @@ func fetchAppConversionActions(ctx context.Context, c *Client, customerID string
 		return nil, fmt.Errorf("could not look up conversion actions: Google Ads client is unavailable")
 	}
 	rows, err := c.Search(ctx, customerID, fmt.Sprintf("SELECT conversion_action.id, conversion_action.name, conversion_action.category, "+
-		"conversion_action.status, conversion_action.resource_name FROM conversion_action WHERE conversion_action.id IN (%s)", strings.Join(ids, ", ")))
+		"conversion_action.status, conversion_action.resource_name, conversion_action.type, conversion_action.app_id "+
+		"FROM conversion_action WHERE conversion_action.id IN (%s)", strings.Join(ids, ", ")))
 	if err != nil {
 		return nil, fmt.Errorf("look up conversion actions: %w", err)
 	}
@@ -165,6 +168,8 @@ func fetchAppConversionActions(ctx context.Context, c *Client, customerID string
 				Category     string `json:"category"`
 				Status       string `json:"status"`
 				ResourceName string `json:"resourceName"`
+				Type         string `json:"type"`
+				AppID        string `json:"appId"`
 			} `json:"conversionAction"`
 		}
 		if err := json.Unmarshal(raw, &row); err != nil {
@@ -172,7 +177,7 @@ func fetchAppConversionActions(ctx context.Context, c *Client, customerID string
 		}
 		a := row.ConversionAction
 		id := int64String(a.ID)
-		found[id] = appConversionAction{ID: id, Name: a.Name, Category: a.Category, Status: a.Status, ResourceName: a.ResourceName}
+		found[id] = appConversionAction{ID: id, Name: a.Name, Category: a.Category, Status: a.Status, ResourceName: a.ResourceName, Type: a.Type, AppID: a.AppID}
 	}
 	actions := make([]appConversionAction, 0, len(ids))
 	for _, id := range ids {
@@ -185,10 +190,23 @@ func fetchAppConversionActions(ctx context.Context, c *Client, customerID string
 	return actions, nil
 }
 
-func rejectRemovedConversionActions(actions []appConversionAction) error {
+// appConversionTypePrefixes start every conversion action type that measures
+// something happening in an app, as opposed to on the web, a call, or a store.
+var appConversionTypePrefixes = []string{"GOOGLE_PLAY_", "FIREBASE_", "THIRD_PARTY_APP_ANALYTICS_", "ANDROID_"}
+
+// checkListedConversionActions vets the actions a request names: each has to be
+// active and to measure the campaign's own app. Actions already on a campaign
+// are not re-checked, since Google accepted them.
+func checkListedConversionActions(actions []appConversionAction, appID string) error {
 	for _, a := range actions {
 		if a.Status == "REMOVED" {
 			return fmt.Errorf("conversion action %s is removed — list the active ones with `ads google conversions`", a.label())
+		}
+		if a.Type != "" && !slices.ContainsFunc(appConversionTypePrefixes, func(prefix string) bool { return strings.HasPrefix(a.Type, prefix) }) {
+			return fmt.Errorf("conversion action %s is a %s action, which does not measure an app — list the app's own actions with `ads google conversions`", a.label(), a.Type)
+		}
+		if a.AppID != "" && appID != "" && a.AppID != appID {
+			return fmt.Errorf("conversion action %s belongs to app %s, but the campaign promotes %s", a.label(), a.AppID, appID)
 		}
 	}
 	return nil
@@ -411,7 +429,7 @@ func planAppBiddingUpdate(ctx context.Context, c *Client, customerID string, arg
 	}
 	before, after := pick(currentIDs), pick(nextIDs)
 	if len(args.ConversionActions) > 0 {
-		if err := rejectRemovedConversionActions(after); err != nil {
+		if err := checkListedConversionActions(after, current.AppID); err != nil {
 			return plan, false, err
 		}
 	}

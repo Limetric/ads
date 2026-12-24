@@ -153,7 +153,7 @@ func runCreateAppCampaign(ctx context.Context, c *Client, args CreateAppCampaign
 	if err != nil {
 		return WriteResult{}, toolError(tool, err)
 	}
-	if err := rejectRemovedConversionActions(actions); err != nil {
+	if err := checkListedConversionActions(actions, strings.TrimSpace(args.AppID)); err != nil {
 		return WriteResult{}, toolError(tool, err)
 	}
 	if err := checkAppConversionActions(bidding.Goal, "", actions); err != nil {

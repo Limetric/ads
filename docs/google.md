@@ -478,6 +478,8 @@ ads google campaign update --campaign-id 111 --app-goal installs --target-cpa 1.
 ads google campaign create-app … --app-goal in-app-actions --target-cpa 5 --conversion-action 222
 ```
 
+- Conversion actions must be Google Play, Firebase, or third-party app
+  analytics actions of the campaign's own app.
 - `--conversion-action` **replaces** the whole list. App campaigns use this list
   instead of campaign conversion goals, so `goal set-campaign` is not the way to
   change what they bid on.

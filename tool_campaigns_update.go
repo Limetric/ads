@@ -169,6 +169,7 @@ type campaignBiddingStrategyState struct {
 	Channel   string
 	SubType   string
 	AppGoal   string
+	AppID     string
 	// The App campaign fields a goal change has to keep consistent.
 	TargetCPA         float64
 	TargetROAS        float64
@@ -191,7 +192,7 @@ func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerI
 	if c == nil {
 		return campaignBiddingStrategyState{}, fmt.Errorf("could not resolve the bidding strategy for campaign %s: Google Ads client is unavailable", campaignID)
 	}
-	q := fmt.Sprintf("SELECT campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.advertising_channel_type, campaign.advertising_channel_sub_type, campaign.app_campaign_setting.bidding_strategy_goal_type, campaign.target_cpa.target_cpa_micros, campaign.target_roas.target_roas, campaign.selective_optimization.conversion_actions FROM campaign WHERE campaign.id = %s", campaignID)
+	q := fmt.Sprintf("SELECT campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.advertising_channel_type, campaign.advertising_channel_sub_type, campaign.app_campaign_setting.bidding_strategy_goal_type, campaign.app_campaign_setting.app_id, campaign.target_cpa.target_cpa_micros, campaign.target_roas.target_roas, campaign.selective_optimization.conversion_actions FROM campaign WHERE campaign.id = %s", campaignID)
 	rows, err := c.Search(ctx, customerID, q)
 	if err != nil {
 		return campaignBiddingStrategyState{}, fmt.Errorf("could not resolve the bidding strategy for campaign %s: %w", campaignID, err)
@@ -207,6 +208,7 @@ func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerI
 			AdvertisingChannelSubType string `json:"advertisingChannelSubType"`
 			AppCampaignSetting        struct {
 				BiddingStrategyGoalType string `json:"biddingStrategyGoalType"`
+				AppID                   string `json:"appId"`
 			} `json:"appCampaignSetting"`
 			TargetCpa struct {
 				TargetCpaMicros any `json:"targetCpaMicros"`
@@ -232,6 +234,7 @@ func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerI
 		Channel:           row.Campaign.AdvertisingChannelType,
 		SubType:           row.Campaign.AdvertisingChannelSubType,
 		AppGoal:           row.Campaign.AppCampaignSetting.BiddingStrategyGoalType,
+		AppID:             row.Campaign.AppCampaignSetting.AppID,
 		TargetCPA:         float64(targetCPAMicros) / 1_000_000,
 		TargetROAS:        row.Campaign.TargetRoas.TargetRoas,
 		ConversionActions: row.Campaign.SelectiveOptimization.ConversionActions,

@@ -12,12 +12,14 @@ import (
 
 // Conversion actions served by appBiddingServer. Their resource names belong to
 // a manager account (9), as with cross-account conversion tracking.
-var appTestConversionActions = map[string][2]string{ // id → category, status
-	"11": {"DOWNLOAD", "ENABLED"},
-	"12": {"DOWNLOAD", "ENABLED"},
-	"21": {"PURCHASE", "ENABLED"},
-	"22": {"SIGNUP", "ENABLED"},
-	"31": {"PURCHASE", "REMOVED"},
+var appTestConversionActions = map[string]struct{ category, status, kind, appID string }{
+	"11": {"DOWNLOAD", "ENABLED", "GOOGLE_PLAY_DOWNLOAD", "app.cloudmount"},
+	"12": {"DOWNLOAD", "ENABLED", "FIREBASE_ANDROID_FIRST_OPEN", "app.cloudmount"},
+	"21": {"PURCHASE", "ENABLED", "GOOGLE_PLAY_IN_APP_PURCHASE", "app.cloudmount"},
+	"22": {"SIGNUP", "ENABLED", "FIREBASE_ANDROID_CUSTOM", "app.cloudmount"},
+	"31": {"PURCHASE", "REMOVED", "FIREBASE_ANDROID_CUSTOM", "app.cloudmount"},
+	"41": {"PURCHASE", "ENABLED", "WEBPAGE", ""},
+	"42": {"PURCHASE", "ENABLED", "FIREBASE_ANDROID_CUSTOM", "com.other.app"},
 }
 
 func appActionName(id string) string { return "customers/9/conversionActions/" + id }
@@ -48,12 +50,13 @@ func appBiddingServer(t *testing.T, campaign appTestCampaign, mutate *map[string
 			for id, a := range appTestConversionActions {
 				if strings.Contains(request.Query, id) {
 					results = append(results, map[string]any{"conversionAction": map[string]any{
-						"id": id, "name": "action " + id, "category": a[0], "status": a[1], "resourceName": appActionName(id),
+						"id": id, "name": "action " + id, "category": a.category, "status": a.status, "type": a.kind, "appId": a.appID,
+						"resourceName": appActionName(id),
 					}})
 				}
 			}
 		} else {
-			for _, field := range []string{"advertising_channel_sub_type", "target_cpa.target_cpa_micros", "target_roas.target_roas", "selective_optimization.conversion_actions"} {
+			for _, field := range []string{"advertising_channel_sub_type", "app_campaign_setting.app_id", "target_cpa.target_cpa_micros", "target_roas.target_roas", "selective_optimization.conversion_actions"} {
 				if !strings.Contains(request.Query, field) {
 					t.Errorf("campaign query %q missing %q", request.Query, field)
 				}
@@ -66,7 +69,7 @@ func appBiddingServer(t *testing.T, campaign appTestCampaign, mutate *map[string
 				"biddingStrategyType":       campaign.strategy,
 				"advertisingChannelType":    campaign.channel,
 				"advertisingChannelSubType": campaign.subType,
-				"appCampaignSetting":        map[string]any{"biddingStrategyGoalType": campaign.goal},
+				"appCampaignSetting":        map[string]any{"biddingStrategyGoalType": campaign.goal, "appId": "app.cloudmount"},
 				"selectiveOptimization":     map[string]any{"conversionActions": names},
 			}
 			if campaign.cpa != 0 {
@@ -259,6 +262,16 @@ func TestUpdateCampaign_AppBidding(t *testing.T) {
 			err:  "is removed",
 		},
 		{
+			name: "web action", campaign: appCampaignAt(inApp),
+			args: UpdateCampaignArgs{ConversionActions: []string{"41"}},
+			err:  "does not measure an app",
+		},
+		{
+			name: "another app's action", campaign: appCampaignAt(inApp),
+			args: UpdateCampaignArgs{ConversionActions: []string{"42"}},
+			err:  "belongs to app com.other.app",
+		},
+		{
 			name: "unknown action", campaign: appCampaignAt(inApp),
 			args: UpdateCampaignArgs{ConversionActions: []string{"99"}},
 			err:  "was not found",
@@ -406,6 +419,7 @@ func TestCreateAppCampaign_Goals(t *testing.T) {
 		{name: "target_cpa without goal", set: func(a *CreateAppCampaignArgs) { a.TargetCPA = 1 }, err: "not a target CPA"},
 		{name: "in-app goal without actions", set: func(a *CreateAppCampaignArgs) { a.AppGoal, a.TargetCPI = "in-app-actions", 0 }, err: "at least one in-app conversion action"},
 		{name: "removed action", set: func(a *CreateAppCampaignArgs) { a.ConversionActions = []string{"31"} }, err: "is removed"},
+		{name: "another app's action", set: func(a *CreateAppCampaignArgs) { a.ConversionActions = []string{"42"} }, err: "belongs to app com.other.app"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			useTempState(t)
