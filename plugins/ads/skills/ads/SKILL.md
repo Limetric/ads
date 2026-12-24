@@ -98,6 +98,7 @@ All Google commands below are prefixed with `ads google`; the shared ones
 |---|---|
 | `google budget set` | set a campaign budget |
 | `google campaign create` / `google campaign update` | draft / update a campaign |
+| `google campaign create-app` / `google campaign update --app-goal … --conversion-action …` | App campaign / change what it bids on (not `goal set-campaign`) |
 | `google adgroup create` / `google adgroup update` | create / update an ad group |
 | `google ad draft-rsa` | draft a Responsive Search Ad |
 | `google keywords add` / `add-negative` / `remove` / `remove-negative` | manage keywords |
