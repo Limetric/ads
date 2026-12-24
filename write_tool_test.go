@@ -52,6 +52,11 @@ func mutateServer(t *testing.T) (*httptest.Server, *mutateCapture) {
 				_, _ = w.Write([]byte(`{"results":[{"campaign":{"containsEuPoliticalAdvertising":"DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"}}]}`))
 				return
 			}
+			if strings.Contains(body.Query, "campaign.bidding_strategy_type") {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"results":[{"campaign":{"biddingStrategyType":"MANUAL_CPC","advertisingChannelType":"SEARCH"}}]}`))
+				return
+			}
 		}
 		if strings.HasSuffix(r.URL.Path, "googleAds:mutate") {
 			cap.calls++
