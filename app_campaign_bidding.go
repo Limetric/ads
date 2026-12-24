@@ -141,11 +141,33 @@ type appConversionAction struct {
 	AppID        string
 }
 
-func (a appConversionAction) label() string { return fmt.Sprintf("%q (ID %s)", a.Name, a.ID) }
+// found reports whether the lookup returned the action. One already on a
+// campaign can be out of reach, such as after conversion tracking moved to
+// another account.
+func (a appConversionAction) found() bool { return a.ResourceName != "" }
 
-// fetchAppConversionActions resolves IDs, in the order given. The resource name
-// comes from the API because with cross-account conversion tracking the action
-// belongs to the manager account, not to the campaign's.
+func (a appConversionAction) label() string {
+	if !a.found() {
+		return fmt.Sprintf("unavailable action (ID %s)", a.ID)
+	}
+	return fmt.Sprintf("%q (ID %s)", a.Name, a.ID)
+}
+
+// requireConversionActions refuses a list the campaign would keep or gain that
+// holds an action the lookup did not return.
+func requireConversionActions(actions []appConversionAction, customerID string) error {
+	for _, a := range actions {
+		if !a.found() {
+			return fmt.Errorf("conversion action %s was not found in customer %s — list the available ones with `ads google conversions` and set conversion_actions", a.ID, customerID)
+		}
+	}
+	return nil
+}
+
+// fetchAppConversionActions resolves IDs, in the order given; one the API does
+// not return keeps only its ID. The resource name comes from the API because
+// with cross-account conversion tracking the action belongs to the manager
+// account, not to the campaign's.
 func fetchAppConversionActions(ctx context.Context, c *Client, customerID string, ids []string) ([]appConversionAction, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -182,8 +204,8 @@ func fetchAppConversionActions(ctx context.Context, c *Client, customerID string
 	actions := make([]appConversionAction, 0, len(ids))
 	for _, id := range ids {
 		action, ok := found[id]
-		if !ok || action.ResourceName == "" {
-			return nil, fmt.Errorf("conversion action %s was not found in customer %s — list them with `ads google conversions`", id, customerID)
+		if !ok {
+			action = appConversionAction{ID: id}
 		}
 		actions = append(actions, action)
 	}
@@ -427,7 +449,11 @@ func planAppBiddingUpdate(ctx context.Context, c *Client, customerID string, arg
 		}
 		return out
 	}
+	// Actions being dropped only appear in the preview, so they may be missing.
 	before, after := pick(currentIDs), pick(nextIDs)
+	if err := requireConversionActions(after, customerID); err != nil {
+		return plan, false, err
+	}
 	if len(args.ConversionActions) > 0 {
 		if err := checkListedConversionActions(after, current.AppID); err != nil {
 			return plan, false, err

@@ -128,6 +128,8 @@ func TestUpdateCampaign_AppBidding(t *testing.T) {
 	}
 	engagement := appCampaignAt(inApp)
 	engagement.subType = appEngagementSubType
+	unavailable := appCampaignAt(inApp)
+	unavailable.actions = []string{"99"}
 
 	for _, tc := range []struct {
 		name     string
@@ -229,6 +231,24 @@ func TestUpdateCampaign_AppBidding(t *testing.T) {
 			args: UpdateCampaignArgs{ConversionActions: []string{"22"}},
 			want: map[string]any{"selectiveOptimization": actions("22")}, mask: []string{actionsMask},
 			preview: []string{`conversion actions "action 21" (ID 21) → "action 22" (ID 22)`},
+		},
+		{
+			name: "an unavailable action can be replaced", campaign: unavailable,
+			args: UpdateCampaignArgs{ConversionActions: []string{"22"}},
+			want: map[string]any{"selectiveOptimization": actions("22")}, mask: []string{actionsMask},
+			preview: []string{`conversion actions unavailable action (ID 99) → "action 22" (ID 22)`},
+		},
+		{
+			name: "an unavailable action can be cleared", campaign: unavailable,
+			args:    UpdateCampaignArgs{AppGoal: "installs", TargetCPA: 1, ClearConversionActions: true},
+			want:    map[string]any{"targetCpa": cpa("1000000"), "appCampaignSetting": goal(installs)},
+			mask:    []string{cpaMask, goalMask, actionsMask},
+			preview: []string{"conversion actions unavailable action (ID 99) → none"},
+		},
+		{
+			name: "an unavailable action cannot carry over to a new goal", campaign: unavailable,
+			args: UpdateCampaignArgs{AppGoal: "in-app-value"},
+			err:  "conversion action 99 was not found",
 		},
 		{
 			name: "restating the goal keeps the target", campaign: appCampaignAt(installs),
