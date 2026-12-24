@@ -448,19 +448,56 @@ is changed on the shared strategy itself. A clear flag cannot be combined with
 the target value it removes, and it touches only the target — a
 `MAXIMIZE_CONVERSION_VALUE` campaign keeps its ROAS degradation tolerance.
 
-For an App install campaign using target CPI, switch to Maximize conversions
-without supplying a target:
+On an App campaign, clearing a target also changes what it optimizes for; see
+[App campaigns](#app-campaigns-what-to-optimize-for).
+
+### App campaigns: what to optimize for
+
+An App campaign's goal, bidding strategy, and conversion actions have to agree,
+so `campaign create-app` and `campaign update` set them together. `--app-goal`
+names what to optimize for, and the target flag decides whether the campaign
+bids toward a number:
+
+| `--app-goal` | Target flag | Without a target | Conversion actions |
+|---|---|---|---|
+| `installs` | `--target-cpi` on create, `--target-cpa` on update | allowed | optional, one download action |
+| `installs-with-in-app-action` | same as `installs` | not allowed | one in-app action, plus an optional download |
+| `in-app-actions` | `--target-cpa` | allowed | one or more in-app actions, plus an optional download |
+| `in-app-value` | `--target-roas` | allowed | one or more in-app actions that carry a value, plus an optional download |
 
 ```bash
-ads google campaign update --campaign-id 111 --bidding-strategy MAXIMIZE_CONVERSIONS
-ads google campaign update --campaign-id 111 --bidding-strategy MAXIMIZE_CONVERSIONS --confirm <token>
+# Move an install campaign to in-app actions at a 5.00 target CPA.
+ads google conversions   # find the conversion action IDs
+ads google campaign update --campaign-id 111 --app-goal in-app-actions --target-cpa 5 --conversion-action 222
+ads google campaign update --campaign-id 111 --app-goal in-app-actions --target-cpa 5 --conversion-action 222 --confirm <token>
+
+# Back to installs: the in-app actions have to leave the list.
+ads google campaign update --campaign-id 111 --app-goal installs --target-cpa 1.50 --clear-conversion-actions
+
+# Create one that optimizes for in-app actions.
+ads google campaign create-app … --app-goal in-app-actions --target-cpa 5 --conversion-action 222
 ```
 
-This switches both the bidding strategy and the App campaign's install goal to
-`OPTIMIZE_INSTALLS_WITHOUT_TARGET_INSTALL_COST` in one confirmed update. The app
-ID and store are preserved. MCP callers use `google_update_campaign` with
-`bidding_strategy: "MAXIMIZE_CONVERSIONS"` and no `target_cpa`. A standalone
-`--clear-target-cpa` still requires an existing Maximize conversions strategy.
+- Conversion actions must be Google Play, Firebase, or third-party app
+  analytics actions of the campaign's own app.
+- `--conversion-action` **replaces** the whole list. App campaigns use this list
+  instead of campaign conversion goals, so `goal set-campaign` is not the way to
+  change what they bid on.
+- When the goal changes, a target is kept only if it still measures the same
+  thing. A target CPI carries over between the two install goals; moving to
+  `in-app-actions` or `in-app-value` without a target bids without one. The
+  preview shows both sides.
+- Without `--app-goal`, the target and strategy flags keep the current goal and
+  change only whether it has a target: `--target-cpa` on an install campaign
+  with no target gives it a target CPI again, while `--clear-target-cpa` or
+  `--bidding-strategy MAXIMIZE_CONVERSIONS` removes it.
+- `create-app` without `--app-goal` still requires `--target-cpi`.
+- An App engagement campaign only bids toward a target (`in-app-actions` or
+  `in-app-value`). A pre-registration campaign's goal is fixed. `create-app`
+  creates neither campaign type.
+- The app ID and store never change. MCP callers pass `app_goal`,
+  `conversion_actions`, and `clear_conversion_actions` to
+  `google_update_campaign` and `google_create_app_campaign`.
 
 ### Keyword bids
 

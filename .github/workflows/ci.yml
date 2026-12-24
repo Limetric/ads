@@ -28,6 +28,8 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
+      - name: Test review scripts
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Run Go checks
         run: |
           go vet ./...

@@ -167,14 +167,32 @@ type campaignBiddingStrategyState struct {
 	Type      string
 	Portfolio string
 	Channel   string
+	SubType   string
 	AppGoal   string
+	AppID     string
+	// The App campaign fields a goal change has to keep consistent.
+	TargetCPA         float64
+	TargetROAS        float64
+	ConversionActions []string
+}
+
+// target is the current value of the target b bids toward, or 0 for none.
+func (s campaignBiddingStrategyState) target(b appBidding) float64 {
+	switch b.Strategy {
+	case "TARGET_CPA":
+		return s.TargetCPA
+	case "TARGET_ROAS":
+		return s.TargetROAS
+	default:
+		return 0
+	}
 }
 
 func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerID, campaignID string) (campaignBiddingStrategyState, error) {
 	if c == nil {
 		return campaignBiddingStrategyState{}, fmt.Errorf("could not resolve the bidding strategy for campaign %s: Google Ads client is unavailable", campaignID)
 	}
-	q := fmt.Sprintf("SELECT campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.advertising_channel_type, campaign.app_campaign_setting.bidding_strategy_goal_type FROM campaign WHERE campaign.id = %s", campaignID)
+	q := fmt.Sprintf("SELECT campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.advertising_channel_type, campaign.advertising_channel_sub_type, campaign.app_campaign_setting.bidding_strategy_goal_type, campaign.app_campaign_setting.app_id, campaign.target_cpa.target_cpa_micros, campaign.target_roas.target_roas, campaign.selective_optimization.conversion_actions FROM campaign WHERE campaign.id = %s", campaignID)
 	rows, err := c.Search(ctx, customerID, q)
 	if err != nil {
 		return campaignBiddingStrategyState{}, fmt.Errorf("could not resolve the bidding strategy for campaign %s: %w", campaignID, err)
@@ -184,12 +202,23 @@ func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerI
 	}
 	var row struct {
 		Campaign struct {
-			BiddingStrategyType    string `json:"biddingStrategyType"`
-			BiddingStrategy        string `json:"biddingStrategy"`
-			AdvertisingChannelType string `json:"advertisingChannelType"`
-			AppCampaignSetting     struct {
+			BiddingStrategyType       string `json:"biddingStrategyType"`
+			BiddingStrategy           string `json:"biddingStrategy"`
+			AdvertisingChannelType    string `json:"advertisingChannelType"`
+			AdvertisingChannelSubType string `json:"advertisingChannelSubType"`
+			AppCampaignSetting        struct {
 				BiddingStrategyGoalType string `json:"biddingStrategyGoalType"`
+				AppID                   string `json:"appId"`
 			} `json:"appCampaignSetting"`
+			TargetCpa struct {
+				TargetCpaMicros any `json:"targetCpaMicros"`
+			} `json:"targetCpa"`
+			TargetRoas struct {
+				TargetRoas float64 `json:"targetRoas"`
+			} `json:"targetRoas"`
+			SelectiveOptimization struct {
+				ConversionActions []string `json:"conversionActions"`
+			} `json:"selectiveOptimization"`
 		} `json:"campaign"`
 	}
 	if err := json.Unmarshal(rows[0], &row); err != nil {
@@ -198,11 +227,17 @@ func fetchCampaignBiddingStrategyState(ctx context.Context, c *Client, customerI
 	if row.Campaign.BiddingStrategyType == "" {
 		return campaignBiddingStrategyState{}, fmt.Errorf("could not resolve the bidding strategy for campaign %s — Google Ads returned no bidding strategy type", campaignID)
 	}
+	targetCPAMicros, _ := strconv.ParseInt(int64String(row.Campaign.TargetCpa.TargetCpaMicros), 10, 64)
 	return campaignBiddingStrategyState{
-		Type:      row.Campaign.BiddingStrategyType,
-		Portfolio: row.Campaign.BiddingStrategy,
-		Channel:   row.Campaign.AdvertisingChannelType,
-		AppGoal:   row.Campaign.AppCampaignSetting.BiddingStrategyGoalType,
+		Type:              row.Campaign.BiddingStrategyType,
+		Portfolio:         row.Campaign.BiddingStrategy,
+		Channel:           row.Campaign.AdvertisingChannelType,
+		SubType:           row.Campaign.AdvertisingChannelSubType,
+		AppGoal:           row.Campaign.AppCampaignSetting.BiddingStrategyGoalType,
+		AppID:             row.Campaign.AppCampaignSetting.AppID,
+		TargetCPA:         float64(targetCPAMicros) / 1_000_000,
+		TargetROAS:        row.Campaign.TargetRoas.TargetRoas,
+		ConversionActions: row.Campaign.SelectiveOptimization.ConversionActions,
 	}, nil
 }
 
@@ -216,6 +251,10 @@ func resolveCampaignBiddingStrategy(ctx context.Context, c *Client, customerID, 
 	if err != nil {
 		return "", err
 	}
+	return state.standaloneStrategy(campaignID)
+}
+
+func (state campaignBiddingStrategyState) standaloneStrategy(campaignID string) (string, error) {
 	if state.Portfolio != "" {
 		return "", fmt.Errorf("campaign %s uses portfolio bidding strategy %s — target-only campaign updates are not supported for shared strategies; update the portfolio strategy or specify bidding_strategy to switch to a standard strategy", campaignID, state.Portfolio)
 	}
@@ -462,10 +501,16 @@ type UpdateCampaignArgs struct {
 	// The clear flags remove an optional target so the campaign bids on the
 	// bare strategy. Omitting target_cpa/target_roas cannot express this: an
 	// omitted value means "leave it alone".
-	ClearTargetCPA  bool     `json:"clear_target_cpa,omitempty" jsonschema:"remove the campaign's target CPA, leaving pure MAXIMIZE_CONVERSIONS; only valid for a MAXIMIZE_CONVERSIONS campaign and cannot be combined with target_cpa"`
-	ClearTargetROAS bool     `json:"clear_target_roas,omitempty" jsonschema:"remove the campaign's target ROAS, leaving pure MAXIMIZE_CONVERSION_VALUE; only valid for a MAXIMIZE_CONVERSION_VALUE campaign and cannot be combined with target_roas"`
-	DailyBudget     float64  `json:"daily_budget,omitempty" jsonschema:"new daily budget in currency units (capped by the budget guard)"`
-	GeoTargetIDs    []string `json:"geo_target_ids,omitempty" jsonschema:"geo target constant IDs to add as targeted locations"`
+	ClearTargetCPA  bool `json:"clear_target_cpa,omitempty" jsonschema:"remove the campaign's target CPA, leaving pure MAXIMIZE_CONVERSIONS; only valid for a MAXIMIZE_CONVERSIONS campaign and cannot be combined with target_cpa"`
+	ClearTargetROAS bool `json:"clear_target_roas,omitempty" jsonschema:"remove the campaign's target ROAS, leaving pure MAXIMIZE_CONVERSION_VALUE; only valid for a MAXIMIZE_CONVERSION_VALUE campaign and cannot be combined with target_roas"`
+	// App campaigns only: what the campaign optimizes for, and which
+	// conversion actions count toward it.
+	AppGoal                string   `json:"app_goal,omitempty" jsonschema:"App campaigns only: what the campaign optimizes for — installs, installs-with-in-app-action, in-app-actions, or in-app-value. Pass target_cpa (cost per install or per action) or target_roas to bid toward a target; a current target is kept only when the new goal measures the same thing"`
+	ConversionActions      []string `json:"conversion_actions,omitempty" jsonschema:"App campaigns only: conversion action IDs the campaign optimizes for, replacing the current list"`
+	ClearConversionActions bool     `json:"clear_conversion_actions,omitempty" jsonschema:"App campaigns only: empty the campaign's conversion action list; cannot be combined with conversion_actions"`
+
+	DailyBudget  float64  `json:"daily_budget,omitempty" jsonschema:"new daily budget in currency units (capped by the budget guard)"`
+	GeoTargetIDs []string `json:"geo_target_ids,omitempty" jsonschema:"geo target constant IDs to add as targeted locations"`
 	// ExcludeGeoTargetIDs adds excluded locations — the same criterion with
 	// negative set. negative_geo_target_type configures how they match.
 	ExcludeGeoTargetIDs []string `json:"exclude_geo_target_ids,omitempty" jsonschema:"geo target constant IDs to add as EXCLUDED locations; how they match is set by negative_geo_target_type"`
@@ -523,6 +568,23 @@ func runUpdateCampaign(ctx context.Context, c *Client, args UpdateCampaignArgs) 
 		return WriteResult{}, err
 	}
 	clearTarget := clearTargetFor(args)
+	appGoal, err := parseAppGoal(args.AppGoal)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if args.ClearConversionActions && len(args.ConversionActions) > 0 {
+		return WriteResult{}, fmt.Errorf("clear_conversion_actions cannot be combined with conversion_actions — pass the new list alone to replace it")
+	}
+	if _, err := parseConversionActionRefs(args.ConversionActions); err != nil {
+		return WriteResult{}, err
+	}
+	appRequest := appGoal != "" || len(args.ConversionActions) > 0 || args.ClearConversionActions
+	if appRequest && args.PortfolioStrategyID != "" {
+		return WriteResult{}, fmt.Errorf("an App campaign cannot use a portfolio bidding strategy — drop portfolio_strategy_id")
+	}
+	if appGoal != "" && args.BiddingStrategy != "" {
+		return WriteResult{}, fmt.Errorf("app_goal picks the bidding strategy — drop bidding_strategy and pass the target, if any")
+	}
 	// A portfolio strategy carries its own type and targets on the shared
 	// resource, so it cannot be combined with a campaign-level strategy or a
 	// campaign-level target.
@@ -585,44 +647,58 @@ func runUpdateCampaign(ctx context.Context, c *Client, args UpdateCampaignArgs) 
 		}})
 	}
 
-	// Bidding strategy update. A target can stand alone when the campaign
-	// already uses a compatible strategy; resolve that strategy so setting the
-	// target leaf preserves the current bidding oneof.
+	// Bidding strategy update. Every bidding change starts from the campaign's
+	// current state: a target can stand alone when the campaign already uses a
+	// compatible strategy, and an App campaign has a goal that must change with
+	// the strategy.
 	strategy := args.BiddingStrategy
-	if strategy == "" && (args.TargetCPA != 0 || args.TargetROAS != 0 || clearTarget != nil) {
-		strategy, err = resolveCampaignBiddingStrategy(ctx, c, cid, campaignID)
+	var current campaignBiddingStrategyState
+	targetRequest := args.TargetCPA != 0 || args.TargetROAS != 0 || clearTarget != nil
+	if appRequest || targetRequest || (strategy != "" && portfolioID == "") {
+		current, err = fetchCampaignBiddingStrategyState(ctx, c, cid, campaignID)
 		if err != nil {
 			return WriteResult{}, toolError(tool, err)
 		}
 	}
-	if clearTarget != nil && strategy != clearTarget.strategy {
-		return WriteResult{}, toolError(tool, fmt.Errorf("campaign %s bids with %s, which has no optional %s to remove — %s applies to %s; pass bidding_strategy %s to move the campaign onto it", args.CampaignID, strategy, clearTarget.label, clearTarget.flag, clearTarget.strategy, clearTarget.strategy))
-	}
-	// App install bidding has a separate goal that must change alongside the
-	// strategy when removing a target CPI. Inspect explicit CPA clears too,
-	// even though they must bypass the redundant-strategy suppression.
-	removeAppTargetCPI := false
-	if strategy != "" && args.TargetCPA == 0 && args.TargetROAS == 0 && biddingStrategyAllowsEmptyUpdate(strategy) &&
-		(clearTarget == nil || (args.BiddingStrategy == "MAXIMIZE_CONVERSIONS" && args.ClearTargetCPA)) {
-		current, err := fetchCampaignBiddingStrategyState(ctx, c, cid, campaignID)
+	update := map[string]any{"resourceName": campaignResource}
+	var mask []string
+	// MULTI_CHANNEL is the App campaign channel.
+	appPlanned := false
+	if current.Channel == "MULTI_CHANNEL" {
+		plan, handled, err := planAppBiddingUpdate(ctx, c, cid, args, current, update)
 		if err != nil {
 			return WriteResult{}, toolError(tool, err)
+		}
+		if handled {
+			mask = append(mask, plan.mask...)
+			changes = append(changes, plan.changes...)
+			appPlanned, strategy, clearTarget = true, "", nil
+		}
+	} else if appRequest {
+		return WriteResult{}, toolError(tool, fmt.Errorf("campaign %s is not an App campaign — app_goal and conversion_actions apply only to App campaigns; use update_campaign_conversion_goals for other campaign types", args.CampaignID))
+	}
+	if !appPlanned {
+		if strategy == "" && targetRequest {
+			strategy, err = current.standaloneStrategy(campaignID)
+			if err != nil {
+				return WriteResult{}, toolError(tool, err)
+			}
+		}
+		if clearTarget != nil && strategy != clearTarget.strategy {
+			return WriteResult{}, toolError(tool, fmt.Errorf("campaign %s bids with %s, which has no optional %s to remove — %s applies to %s; pass bidding_strategy %s to move the campaign onto it", args.CampaignID, strategy, clearTarget.label, clearTarget.flag, clearTarget.strategy, clearTarget.strategy))
 		}
 		// Masking an omitted leaf clears it. A redundant strategy-only update
 		// must therefore be a no-op, or it could silently remove an existing
 		// target, bid ceiling, or enhanced-CPC setting. A portfolio resource is
 		// not redundant: the explicit strategy selects a standard strategy.
-		removeAppTargetCPI = strategy == "MAXIMIZE_CONVERSIONS" && current.Channel == "MULTI_CHANNEL" &&
-			current.AppGoal == "OPTIMIZE_INSTALLS_TARGET_INSTALL_COST"
-		if clearTarget == nil && !removeAppTargetCPI && current.Portfolio == "" && current.Type == canonicalBiddingStrategy(strategy) {
+		if clearTarget == nil && !targetRequest && biddingStrategyAllowsEmptyUpdate(strategy) &&
+			current.Portfolio == "" && current.Type == canonicalBiddingStrategy(strategy) {
 			strategy = ""
 		}
 	}
 	// Bidding and location options both live on the campaign resource, so they
 	// share one operation rather than staging two updates of the same resource
 	// in a single batch.
-	update := map[string]any{"resourceName": campaignResource}
-	var mask []string
 	var portfolio portfolioStrategyInfo
 	switch {
 	case clearTarget != nil:
@@ -639,11 +715,6 @@ func runUpdateCampaign(ctx context.Context, c *Client, args UpdateCampaignArgs) 
 		if err := applyBiddingStrategyUpdate(update, &mask, strategy, args.TargetCPA, args.TargetROAS); err != nil {
 			return WriteResult{}, err
 		}
-	}
-	if removeAppTargetCPI {
-		update["appCampaignSetting"] = map[string]any{"biddingStrategyGoalType": "OPTIMIZE_INSTALLS_WITHOUT_TARGET_INSTALL_COST"}
-		mask = append(mask, "appCampaignSetting.biddingStrategyGoalType")
-		changes = append(changes, "optimize app installs without a target CPI")
 	}
 	if strategy != "" && clearTarget == nil {
 		if args.BiddingStrategy != "" {
@@ -816,6 +887,9 @@ func init() {
 	f.Float64Var(&updateCampaignArgs.TargetROAS, "target-roas", 0, "target ROAS ratio")
 	f.BoolVar(&updateCampaignArgs.ClearTargetCPA, "clear-target-cpa", false, "remove the campaign's target CPA, leaving pure MAXIMIZE_CONVERSIONS")
 	f.BoolVar(&updateCampaignArgs.ClearTargetROAS, "clear-target-roas", false, "remove the campaign's target ROAS, leaving pure MAXIMIZE_CONVERSION_VALUE")
+	f.StringVar(&updateCampaignArgs.AppGoal, "app-goal", "", "App campaigns: what to optimize for — installs, installs-with-in-app-action, in-app-actions, or in-app-value (add --target-cpa or --target-roas to bid toward a target)")
+	f.StringArrayVar(&updateCampaignArgs.ConversionActions, "conversion-action", nil, "App campaigns: conversion action ID to optimize for (repeatable; replaces the current list)")
+	f.BoolVar(&updateCampaignArgs.ClearConversionActions, "clear-conversion-actions", false, "App campaigns: empty the conversion action list")
 	f.Float64Var(&updateCampaignArgs.DailyBudget, "daily-budget", 0, "new daily budget in currency units")
 	f.StringArrayVar(&updateCampaignArgs.GeoTargetIDs, "geo-target-id", nil, "geo target constant ID to target (repeatable)")
 	f.StringArrayVar(&updateCampaignArgs.ExcludeGeoTargetIDs, "exclude-geo-target-id", nil, "geo target constant ID to exclude (repeatable)")
