@@ -244,6 +244,9 @@ func (c *BingClient) applyCampaignCreate(ctx context.Context, p *PendingMutation
 	if err != nil {
 		return nil, err
 	}
+	if len(created) != 1 {
+		return nil, fmt.Errorf("the service returned %d campaign IDs for one campaign (%s) — check `ads %s campaigns` before trying again", len(created), strings.Join(created, ", "), bingPlatformName)
+	}
 	for i := 1; i < len(p.Operations); i++ {
 		targets, err := bingRequestBody(p.Operations, i)
 		if err == nil {

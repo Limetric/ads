@@ -278,6 +278,17 @@ func TestBingDraftCampaign(t *testing.T) {
 		}
 	})
 
+	t.Run("ambiguous campaign ID", func(t *testing.T) {
+		c, writes := bingWriteServer(t, map[string]string{"POST Campaigns": `{"CampaignIds":["81","82"]}`})
+		preview, err := runBingDraftCampaign(t.Context(), c, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := confirmBing(t.Context(), c, preview); err == nil || !strings.Contains(err.Error(), "81, 82") || len(*writes) != 1 {
+			t.Errorf("no locations may be set on an ambiguous campaign: %v, writes %+v", err, *writes)
+		}
+	})
+
 	t.Run("no locations", func(t *testing.T) {
 		c, writes := bingWriteServer(t, map[string]string{"POST Campaigns": `{"CampaignIds":["81"]}`})
 		worldwide := args
