@@ -132,8 +132,14 @@ func TestBingClient_EntityReads(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			// Without an explicit CampaignType the service returns Search
 			// campaigns only, silently hiding Shopping and Performance Max.
-			if ct, _ := body["CampaignType"].(string); !strings.Contains(ct, "Shopping") {
+			// The REST API separates flags with commas; spaces are the SOAP form.
+			if ct := body["CampaignType"]; ct != "Search, Shopping, DynamicSearchAds, Audience, Hotel, PerformanceMax, App, ObjectiveBased" {
 				t.Errorf("CampaignType = %q, want every campaign type", ct)
+			}
+			// Without these the service drops lifetime-budget and CPV/CPM
+			// campaigns from the answer.
+			if fields := body["ReturnAdditionalFields"]; fields != "BidStrategyId, CpvCpmBiddingScheme, LifetimeBudgetFields" {
+				t.Errorf("ReturnAdditionalFields = %q", fields)
 			}
 			_, _ = w.Write([]byte(`{"Campaigns":[{"Id":"1","Name":"Brand","Status":"Active","DailyBudget":25.5,"BudgetType":"DailyBudgetStandard","BudgetId":null}]}`))
 		case strings.HasSuffix(r.URL.Path, "/AdGroups/QueryByCampaignId"):

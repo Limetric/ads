@@ -143,20 +143,17 @@ func TestBingCommandsMatchRegistration(t *testing.T) {
 	}
 }
 
-// TestBingSurfaceHasNoGoogleOnlyTools guards the scope decision: Bing exposes
-// what Bing has. A `bing_search` or `bing_keyword_ideas` would have to be a
+// TestBingHasNoSearchCommand guards the scope decision: Bing exposes what Bing
+// has. Microsoft has no query language, so a `bing_search` would have to be a
 // stub that answers "unsupported", which is worse than its absence — an agent
 // has to call it to find that out.
-func TestBingSurfaceHasNoGoogleOnlyTools(t *testing.T) {
+func TestBingHasNoSearchCommand(t *testing.T) {
 	bing := findSubcommand(rootCmd, bingPlatformName)
 	if bing == nil {
 		t.Fatal("`ads bing` is missing")
 	}
-	for _, cmd := range bing.Commands() {
-		switch cmd.Name() {
-		case "search", "keyword-ideas", "keyword-forecasts", "recommendations", "geo", "pmax":
-			t.Errorf("`ads bing %s` has no Microsoft Advertising equivalent in v1", cmd.Name())
-		}
+	if findSubcommand(bing, "search") != nil {
+		t.Error("`ads bing search` has nothing to run: Microsoft has no query language")
 	}
 }
 

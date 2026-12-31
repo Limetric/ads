@@ -80,7 +80,7 @@ const (
 )
 
 // bingReportPreset is one of the fixed report shapes ads knows how to run.
-// Bing's reporting surface is enormous; these are the three that correspond to
+// Bing's reporting surface is enormous; these are the ones that correspond to
 // tools Google already has, so an agent that knows one platform can read the
 // other.
 type bingReportPreset struct {
@@ -126,6 +126,18 @@ var (
 		Type: "AdPerformanceReportRequest",
 		Columns: []string{
 			"CampaignName", "AdGroupName", "AdId", "AdTitle", "AdType", "CurrencyCode",
+			"Impressions", "Clicks", "Ctr", "AverageCpc", "Spend",
+			"ConversionsQualified", "ConversionRate", "CostPerConversion",
+		},
+	}
+	// This report has no CurrencyCode column. It carries the IDs because its
+	// rows are what a negative or a new keyword gets built from.
+	bingSearchTermsPreset = bingReportPreset{
+		Tool: "search_terms",
+		Type: "SearchQueryPerformanceReportRequest",
+		Columns: []string{
+			"CampaignId", "CampaignName", "AdGroupId", "AdGroupName",
+			"SearchQuery", "Keyword", "KeywordId", "DeliveredMatchType",
 			"Impressions", "Clicks", "Ctr", "AverageCpc", "Spend",
 			"ConversionsQualified", "ConversionRate", "CostPerConversion",
 		},

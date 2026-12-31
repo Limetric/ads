@@ -44,9 +44,9 @@ const bingAPIVersion = "v13"
 type bingService struct {
 	// Label names the service in error messages.
 	Label string
-	// Host is the subdomain: campaign, clientcenter, reporting.
+	// Host is the subdomain: campaign, clientcenter, reporting, adinsight.
 	Host string
-	// Path is the first URL segment: CampaignManagement, CustomerManagement, Reporting.
+	// Path is the first URL segment: CampaignManagement, CustomerManagement, Reporting, AdInsight.
 	Path string
 	// ScopedToManager is false for Customer Management, whose operations are
 	// documented as not taking the CustomerId/CustomerAccountId headers. That
@@ -59,6 +59,7 @@ var (
 	bingCampaignService = bingService{Label: "campaign management", Host: "campaign", Path: "CampaignManagement", ScopedToManager: true}
 	bingCustomerService = bingService{Label: "customer management", Host: "clientcenter", Path: "CustomerManagement"}
 	bingReportService   = bingService{Label: "reporting", Host: "reporting", Path: "Reporting", ScopedToManager: true}
+	bingInsightService  = bingService{Label: "ad insight", Host: "adinsight", Path: "AdInsight", ScopedToManager: true}
 )
 
 // url builds the endpoint for one operation. A configured base URL replaces the
@@ -528,7 +529,11 @@ func (c *BingClient) GetAccount(ctx context.Context, accountID string) (*BingAcc
 // --- campaign management --------------------------------------------------
 
 // bingAllCampaignTypes is the CampaignType filter ads asks for: every value in
-// the v13 CampaignType set, as space-delimited flags rather than a list.
+// the v13 CampaignType set, as one string of flags rather than a list.
+//
+// The flags are comma-separated. The reference pages only show the SOAP form,
+// which is space-delimited; the REST encoding is the one Microsoft's own REST
+// SDK (msads) writes, and it joins every flag enumeration with commas.
 //
 // The element is documented as optional with a default of *Search*, so leaving
 // it out — or leaving a value out of it — silently hides those campaigns.
@@ -536,7 +541,20 @@ func (c *BingClient) GetAccount(ctx context.Context, accountID string) (*BingAcc
 // with a total_count to match, and absent from the list GetCampaign filters, so
 // a budget write against a campaign the user is looking at in the Microsoft UI
 // fails with "campaign not found".
-const bingAllCampaignTypes = "Search Shopping DynamicSearchAds Audience Hotel PerformanceMax App"
+const bingAllCampaignTypes = "Search, Shopping, DynamicSearchAds, Audience, Hotel, PerformanceMax, App, ObjectiveBased"
+
+// bingCampaignAdditionalFields are the optional parts of a campaign ads asks
+// for, encoded like bingAllCampaignTypes.
+//
+// Two of them decide which campaigns come back at all: without
+// LifetimeBudgetFields the service drops lifetime-budget campaigns, and without
+// CpvCpmBiddingScheme it drops the ones that bid per view or per thousand
+// impressions. BidStrategyId is what fills in the element of that name.
+const bingCampaignAdditionalFields = "BidStrategyId, CpvCpmBiddingScheme, LifetimeBudgetFields"
+
+// bingLifetimeBudget is the BudgetType of a campaign whose DailyBudget element
+// holds the amount for its whole run, not for a day.
+const bingLifetimeBudget = "LifetimeBudgetStandard"
 
 // BingCampaign is a campaign as the REST API returns it. Money fields are plain
 // currency amounts, not micros.
@@ -578,6 +596,10 @@ func bingOptionalID(id *string) string {
 	}
 }
 
+// hasLifetimeBudget reports whether DailyBudget is this campaign's total rather
+// than its daily amount.
+func (c *BingCampaign) hasLifetimeBudget() bool { return c.BudgetType == bingLifetimeBudget }
+
 // sharedBudgetID is the shared Budget this campaign draws on, or "" when it
 // uses its own DailyBudget.
 func (c *BingCampaign) sharedBudgetID() string { return bingOptionalID(c.BudgetID) }
@@ -588,7 +610,11 @@ func (c *BingCampaign) portfolioBidStrategyID() string { return bingOptionalID(c
 
 // ListCampaigns returns every campaign in an account.
 func (c *BingClient) ListCampaigns(ctx context.Context, accountID string) ([]BingCampaign, error) {
-	body := map[string]any{"AccountId": accountID, "CampaignType": bingAllCampaignTypes}
+	body := map[string]any{
+		"AccountId":              accountID,
+		"CampaignType":           bingAllCampaignTypes,
+		"ReturnAdditionalFields": bingCampaignAdditionalFields,
+	}
 	var out struct {
 		Campaigns []BingCampaign `json:"Campaigns"`
 	}

@@ -73,6 +73,12 @@ func runBingBudgetSet(ctx context.Context, c *BingClient, args BingBudgetSetArgs
 			campaignID, shared))
 	}
 
+	// Microsoft stores a lifetime total in the same element, so writing a daily
+	// amount here would replace the total for the campaign's whole run.
+	if campaign.hasLifetimeBudget() {
+		return WriteResult{}, toolError(tool, fmt.Errorf("campaign %s has a lifetime budget, not a daily one — setting a daily amount would overwrite its total. Change it in the Microsoft Advertising UI", campaignID))
+	}
+
 	operation := map[string]any{"Id": campaignID, "DailyBudget": args.DailyBudget}
 	summary := bingBudgetSummary(campaign, args.DailyBudget)
 	write := pendingWrite{

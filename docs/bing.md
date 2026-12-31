@@ -132,29 +132,54 @@ ads bing account-info                               # name, currency, time zone,
 ads bing campaigns                                  # settings and budgets (sub-second)
 ads bing ad-groups --campaign-id 1
 ads bing keywords --ad-group-id 2
+ads bing ads --ad-group-id 2                        # ad text, status, final URLs
+ads bing negative-keywords --campaign-id 1          # add --ad-group-id for an ad group's own
+
+ads bing keyword-ideas --seed "running shoes" --location-id 190
+ads bing keyword-ideas --url https://example.com --location-id 190
 
 ads bing campaign-performance --format table        # spend, clicks, conversions
 ads bing keyword-performance --days 7
+ads bing search-terms --days 7                      # what people actually searched for
 ads bing report fetch job_8f3c                      # collect a queued report
 
 ads bing budget set --campaign-id 1 --daily-budget 30
 ads confirm <token>
 ```
 
-Entity commands (`campaigns`, `ad-groups`, `keywords`) return settings and are
-fast. Anything with *performance* in the name goes through Reporting and may
-queue. The metric commands take `--days`, or `--date-start` / `--date-end`, and
+Entity commands (`campaigns`, `ad-groups`, `keywords`, `ads`,
+`negative-keywords`) return settings and are fast. `search-terms` and anything
+with *performance* in the name go through Reporting and may queue. The metric commands take `--days`, or `--date-start` / `--date-end`, and
 `--columns` to override the report columns with Microsoft column names.
+
+A campaign with a lifetime budget shows `lifetime_budget` instead of
+`daily_budget`, and `ads bing budget set` refuses to change it.
+
+`negative-keywords` lists what is set directly on the campaign or ad group.
+Negatives from shared lists are not included.
+
+### Keyword ideas
+
+`keyword-ideas` needs at least one Microsoft location ID, because search volume
+depends on where you measure it. `190` is the United States; the rest are in
+Microsoft's
+[geographical locations file](https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13).
+Microsoft offers this data for the United States, United Kingdom, Canada,
+Australia, France, and Germany, in English, French, and German (`--language`).
+
+The 50 most relevant ideas are returned; raise that with `--limit`.
+`total_count` says how many Microsoft had.
 
 ## Tool coverage
 
-Bing exposes what Microsoft has — 10 tools, each an `ads bing …` subcommand and
+Bing exposes what Microsoft has — 14 tools, each an `ads bing …` subcommand and
 a `bing_…` MCP tool. See [`name-map.md`](name-map.md) for the full map.
 
 **Reads** — `list_accounts`, `account_info`, `campaigns`, `ad_groups`,
-`keywords` (entity settings, sub-second), and `campaign_performance`,
-`keyword_performance`, `ad_performance` (metrics, via Reporting), plus
-`report_fetch` for a queued report.
+`keywords`, `ads`, `negative_keywords` (entity settings, sub-second),
+`keyword_ideas` (keyword research, via Ad Insight), and `campaign_performance`,
+`keyword_performance`, `ad_performance`, `search_terms` (metrics, via
+Reporting), plus `report_fetch` for a queued report.
 
 **Writes** — `set_campaign_budget`, through the same preview-then-confirm flow
 and the same spend cap as Google's.
@@ -164,8 +189,7 @@ That cap is shared, and its environment variable keeps Google's name:
 `ads bing budget set`. Since Bing budgets are already in currency units, a
 `--daily-budget 100` is rejected until you raise it.
 
-There is deliberately no `bing_search` and no `bing_keyword_ideas`: Microsoft
-has no query language, and the Ad Insight equivalent is not part of v13. A tool
+There is deliberately no `bing_search`: Microsoft has no query language. A tool
 that only ever answers "unsupported" is worse than its absence, because an agent
 has to call it to find out.
 

@@ -25,9 +25,8 @@ Ads) are implemented today.** Shared infrastructure — `login`, `doctor`,
 platform-aware (`ads login google`, `ads doctor bing`,
 `ads config google set-customer`).
 
-A platform exposes only what its API has. Bing has no query language and no
-Keyword Planner analogue in v13, so there is no `bing_search` and no
-`bing_keyword_ideas` — a tool that answers "unsupported" is worse than its
+A platform exposes only what its API has. Bing has no query language in v13, so
+there is no `bing_search` — a tool that answers "unsupported" is worse than its
 absence, because an agent has to call it to find out.
 
 A platform is a `Platform` value (see `platform.go`) registered from a

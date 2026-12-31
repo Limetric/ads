@@ -56,14 +56,15 @@ func TestMCP_BingRegistrationIntegrity(t *testing.T) {
 	for _, want := range []string{
 		"bing_list_accounts", "bing_account_info", "bing_campaigns", "bing_ad_groups", "bing_keywords",
 		"bing_campaign_performance", "bing_keyword_performance", "bing_ad_performance",
+		"bing_ads", "bing_negative_keywords", "bing_keyword_ideas", "bing_search_terms",
 		"bing_report_fetch", "bing_set_campaign_budget",
 	} {
 		if !names[want] {
 			t.Errorf("MCP tool %q is not registered", want)
 		}
 	}
-	if len(names) != 10 {
-		t.Errorf("expected 10 registered Bing MCP tools, got %d (update this count when adding/removing a tool)", len(names))
+	if len(names) != 14 {
+		t.Errorf("expected 14 registered Bing MCP tools, got %d (update this count when adding/removing a tool)", len(names))
 	}
 }
 

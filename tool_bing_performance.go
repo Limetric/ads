@@ -278,13 +278,15 @@ var (
 	bingCampaignPerfArgs   BingPerformanceArgs
 	bingKeywordPerfArgs    BingPerformanceArgs
 	bingAdPerfArgs         BingPerformanceArgs
+	bingSearchTermsArgs    BingPerformanceArgs
 	bingCampaignPerfFormat string
 	bingKeywordPerfFormat  string
 	bingAdPerfFormat       string
+	bingSearchTermsFormat  string
 	bingReportFetchFormat  string
 )
 
-// bingPerformanceCmd builds one metric subcommand. The three differ only in the
+// bingPerformanceCmd builds one metric subcommand. They differ only in the
 // preset they run, so they are built rather than repeated.
 //
 // Each gets its own --format destination. Sharing one would work for a one-shot
@@ -342,6 +344,11 @@ var bingAdPerformanceCmd = bingPerformanceCmd(
 	"ad-performance",
 	"Ad-level spend, clicks, and conversions (defaults to the last 30 complete days)",
 	bingAdPerformancePreset, &bingAdPerfArgs, &bingAdPerfFormat)
+
+var bingSearchTermsCmd = bingPerformanceCmd(
+	"search-terms",
+	"What people searched for when your ads showed (defaults to the last 30 complete days)",
+	bingSearchTermsPreset, &bingSearchTermsArgs, &bingSearchTermsFormat)
 
 var bingReportCmd = &cobra.Command{
 	Use:   "report",
