@@ -29,6 +29,9 @@ type BingAd struct {
 	Headlines    []bingAssetLink `json:"Headlines"`
 	Descriptions []bingAssetLink `json:"Descriptions"`
 	Headline     string          `json:"Headline"`
+	// Audience ads add long headlines: a list, or the older single one.
+	LongHeadlines []bingAssetLink `json:"LongHeadlines"`
+	LongHeadline  *bingAssetLink  `json:"LongHeadline"`
 
 	// Expanded text, dynamic search, text, and app install ads.
 	Title      string `json:"Title"`
@@ -49,7 +52,11 @@ type bingAssetLink struct {
 
 // ListAds returns every ad in an ad group, of every type.
 func (c *BingClient) ListAds(ctx context.Context, accountID, adGroupID string) ([]BingAd, error) {
-	body := map[string]any{"AdGroupId": adGroupID, "AdTypes": bingAdTypes}
+	body := map[string]any{
+		"AdGroupId":              adGroupID,
+		"AdTypes":                bingAdTypes,
+		"ReturnAdditionalFields": "LongHeadlines",
+	}
 	var out struct {
 		Ads []BingAd `json:"Ads"`
 	}
@@ -79,6 +86,7 @@ type BingAdRow struct {
 	Status          string       `json:"status,omitempty"`
 	EditorialStatus string       `json:"editorial_status,omitempty"`
 	Headlines       []BingAdText `json:"headlines,omitempty"`
+	LongHeadlines   []BingAdText `json:"long_headlines,omitempty"`
 	Descriptions    []BingAdText `json:"descriptions,omitempty"`
 	Path1           string       `json:"path1,omitempty"`
 	Path2           string       `json:"path2,omitempty"`
@@ -107,12 +115,17 @@ func runBingAds(ctx context.Context, c *BingClient, args BingAdsArgs) (BingAdsRe
 	}
 	rows := make([]BingAdRow, 0, len(ads))
 	for _, ad := range ads {
+		longHeadlines := ad.LongHeadlines
+		if len(longHeadlines) == 0 && ad.LongHeadline != nil {
+			longHeadlines = []bingAssetLink{*ad.LongHeadline}
+		}
 		rows = append(rows, BingAdRow{
 			AdID:            ad.ID,
 			AdType:          ad.Type,
 			Status:          ad.Status,
 			EditorialStatus: ad.EditorialStatus,
 			Headlines:       bingAdTexts(ad.Headlines, ad.Headline, ad.Title, ad.TitlePart1, ad.TitlePart2, ad.TitlePart3),
+			LongHeadlines:   bingAdTexts(longHeadlines),
 			Descriptions:    bingAdTexts(ad.Descriptions, ad.Text, ad.TextPart2),
 			Path1:           ad.Path1,
 			Path2:           ad.Path2,

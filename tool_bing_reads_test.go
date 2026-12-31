@@ -46,19 +46,19 @@ func TestRunBingAds(t *testing.T) {
 		 "Headlines":[{"Asset":{"Id":"5","Type":"TextAsset","Text":"Run fast"},"PinnedField":"Headline1"},{"Asset":{"Text":"Free returns"},"PinnedField":null}],
 		 "Descriptions":[{"Asset":{"Text":"Shop now"}}]},
 		{"Id":"2","Type":"ExpandedText","Status":"Paused","TitlePart1":"One","TitlePart2":"Two","TitlePart3":"","Text":"Body","TextPart2":"More"},
-		{"Id":"3","Type":"ResponsiveAd","Headline":"Look","Descriptions":[{"Asset":{"Text":"Here"}}],"Headlines":null},
-		{"Id":"4","Type":"Product"}]}`)
+		{"Id":"3","Type":"ResponsiveAd","Headline":"Look","LongHeadline":{"Asset":{"Text":"Look here"}},"Descriptions":[{"Asset":{"Text":"Here"}}],"Headlines":null},
+		{"Id":"4","Type":"ResponsiveAd","LongHeadline":{"Asset":{"Text":"L1"}},"LongHeadlines":[{"Asset":{"Text":"L1"}},{"Asset":{"Text":"L2"}}]}]}`)
 	res, err := runBingAds(t.Context(), newTestBingClient(t, srv), BingAdsArgs{AdGroupID: "11"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertBingBody(t, *got, `{"AdGroupId":"11","AdTypes":["Text","Product","AppInstall","ExpandedText","DynamicSearch","ResponsiveAd","ResponsiveSearch","Hotel"]}`)
+	assertBingBody(t, *got, `{"AdGroupId":"11","AdTypes":["Text","Product","AppInstall","ExpandedText","DynamicSearch","ResponsiveAd","ResponsiveSearch","Hotel"],"ReturnAdditionalFields":"LongHeadlines"}`)
 	want := []BingAdRow{
 		{AdID: "1", AdType: "ResponsiveSearch", Status: "Active", EditorialStatus: "Active", Path1: "sale", FinalURLs: []string{"https://example.com"},
 			Headlines: []BingAdText{{"Run fast", "Headline1"}, {"Free returns", ""}}, Descriptions: []BingAdText{{"Shop now", ""}}},
 		{AdID: "2", AdType: "ExpandedText", Status: "Paused", Headlines: []BingAdText{{"One", ""}, {"Two", ""}}, Descriptions: []BingAdText{{"Body", ""}, {"More", ""}}},
-		{AdID: "3", AdType: "ResponsiveAd", Headlines: []BingAdText{{"Look", ""}}, Descriptions: []BingAdText{{"Here", ""}}},
-		{AdID: "4", AdType: "Product"},
+		{AdID: "3", AdType: "ResponsiveAd", Headlines: []BingAdText{{"Look", ""}}, LongHeadlines: []BingAdText{{"Look here", ""}}, Descriptions: []BingAdText{{"Here", ""}}},
+		{AdID: "4", AdType: "ResponsiveAd", LongHeadlines: []BingAdText{{"L1", ""}, {"L2", ""}}},
 	}
 	if res.TotalCount != 4 || !reflect.DeepEqual(res.Ads, want) {
 		t.Errorf("result = %+v\nwant %+v", res.Ads, want)
