@@ -454,14 +454,6 @@ func bingPartialErrors(errs []bingErrorItem, total int) error {
 	if len(errs) == 0 {
 		return nil
 	}
-	parts := make([]string, 0, len(errs))
-	for _, e := range errs {
-		if e.Index != nil {
-			parts = append(parts, fmt.Sprintf("item %d — %s", *e.Index, e.describe()))
-			continue
-		}
-		parts = append(parts, e.describe())
-	}
 	// One item can break several rules at once, so failures are counted by
 	// index and not by error.
 	failedItems, failed := map[int]bool{}, 0
@@ -472,6 +464,19 @@ func bingPartialErrors(errs []bingErrorItem, total int) error {
 			failedItems[*e.Index] = true
 			failed++
 		}
+	}
+	return bingItemErrors(errs, failed, total)
+}
+
+// bingItemErrors reports that failed of total items were not applied, and why.
+func bingItemErrors(errs []bingErrorItem, failed, total int) error {
+	parts := make([]string, 0, len(errs))
+	for _, e := range errs {
+		if e.Index != nil {
+			parts = append(parts, fmt.Sprintf("item %d — %s", *e.Index, e.describe()))
+			continue
+		}
+		parts = append(parts, e.describe())
 	}
 	failed = min(failed, total)
 	return fmt.Errorf("%d of %d item(s) applied; %d failed: %s", total-failed, total, failed, strings.Join(parts, " | "))

@@ -167,8 +167,8 @@ func (r bingWriteResponse) createdIDs(total int) (ids []string, missing []int) {
 
 // failure describes which of a request's total items failed, or returns nil
 // when none did. nested says that the items are inside the request's single
-// entity, as negative keywords are. missing lists the positions that got no ID;
-// one that no error explains counts as failed too, because nothing confirms it.
+// entity, as negative keywords are. missing lists the positions that got no ID
+// when creating. Only an ID confirms a creation, so those are what is counted.
 func (r bingWriteResponse) failure(total int, nested bool, missing []int) error {
 	errs := slices.Clone(r.PartialErrors)
 	for _, entity := range r.NestedPartialErrors {
@@ -191,24 +191,21 @@ func (r bingWriteResponse) failure(total int, nested bool, missing []int) error 
 			}
 		}
 	}
-	explained, unplaced := map[int]bool{}, 0
+	if len(missing) == 0 {
+		return bingPartialErrors(errs, total)
+	}
+	explained := map[int]bool{}
 	for _, e := range errs {
 		if e.Index != nil {
 			explained[*e.Index] = true
-		} else {
-			unplaced++
 		}
 	}
 	for _, i := range missing {
-		switch {
-		case explained[i]:
-		case unplaced > 0:
-			unplaced-- // an error without a position accounts for this one
-		default:
-			errs = append(errs, bingErrorItem{Index: &i, Message: "the service returned neither an ID nor an error; check whether it exists before trying again"})
+		if !explained[i] {
+			errs = append(errs, bingErrorItem{Index: &i, Message: "no ID was returned and no error names this item; check whether it exists before trying again"})
 		}
 	}
-	return bingPartialErrors(errs, total)
+	return bingItemErrors(errs, len(missing), total)
 }
 
 // applyRequest sends one staged request and returns the IDs it created. When

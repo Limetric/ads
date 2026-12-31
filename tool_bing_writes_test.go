@@ -357,7 +357,7 @@ func TestBingWrites_PartialFailureNamesWhatLanded(t *testing.T) {
 		func(c *BingClient) (WriteResult, error) {
 			return runBingDraftKeywords(t.Context(), c, BingDraftKeywordsArgs{AdGroupID: "11", Keywords: []KeywordWithMatchType{{"a", "EXACT"}, {"b", "EXACT"}}})
 		})
-	if err == nil || !strings.Contains(err.Error(), "1 of 2 item(s) applied") || !strings.Contains(err.Error(), "neither an ID nor an error") || !strings.Contains(err.Error(), "created: 41") {
+	if err == nil || !strings.Contains(err.Error(), "1 of 2 item(s) applied") || !strings.Contains(err.Error(), "no error names this item") || !strings.Contains(err.Error(), "created: 41") {
 		t.Errorf("error = %v", err)
 	}
 	err = run(t, "POST AdGroups", `{}`, func(c *BingClient) (WriteResult, error) {
@@ -378,6 +378,24 @@ func TestBingWrites_UnexplainedMissingID(t *testing.T) {
 	_, err = confirmBing(t.Context(), c, preview)
 	if err == nil || !strings.Contains(err.Error(), "1 of 3 item(s) applied; 2 failed") || !strings.Contains(err.Error(), "item 2 — ") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+// An error without a position is reported, but never pinned to an item.
+func TestBingWrites_ErrorWithoutPosition(t *testing.T) {
+	c, _ := bingWriteServer(t, map[string]string{"POST Keywords": `{"KeywordIds":[null,"41",null],"PartialErrors":[{"ErrorCode":"Vague","Code":1}]}`})
+	preview, err := runBingDraftKeywords(t.Context(), c, BingDraftKeywordsArgs{AdGroupID: "11", Keywords: []KeywordWithMatchType{{"a", "EXACT"}, {"b", "EXACT"}, {"c", "EXACT"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = confirmBing(t.Context(), c, preview)
+	if err == nil {
+		t.Fatal("a partial failure must be an error")
+	}
+	for _, want := range []string{"1 of 3 item(s) applied; 2 failed", "Vague", "item 0 — ", "item 2 — ", "created: 41"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error is missing %q: %v", want, err)
+		}
 	}
 }
 
