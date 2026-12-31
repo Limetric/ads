@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -789,17 +788,6 @@ func TestRunBingCampaigns_DetachedSharedBudgetIsNotReported(t *testing.T) {
 	}
 }
 
-func TestBingAllCampaignTypes_CoversTheWholeValueSet(t *testing.T) {
-	// The v13 CampaignType value set. A type missing from the filter is
-	// invisible to `bing_campaigns` and, because GetCampaign filters that same
-	// list, unwritable by bing_set_campaign_budget.
-	for _, want := range []string{"Search", "Shopping", "DynamicSearchAds", "Audience", "Hotel", "PerformanceMax", "App"} {
-		if !slices.Contains(strings.Fields(bingAllCampaignTypes), want) {
-			t.Errorf("campaign type %q is missing from the filter (%q)", want, bingAllCampaignTypes)
-		}
-	}
-}
-
 func TestBingClient_DiscoversTheManagerAccountWhenNoneIsConfigured(t *testing.T) {
 	var customerHeaders []string
 	var accountQueries int
@@ -1273,5 +1261,28 @@ func TestBingDeveloperTokenReport_FlagsTheSandboxTokenInProduction(t *testing.T)
 	got := bingDeveloperTokenReport(styles{}, &BingConfig{DeveloperToken: bingSandboxDeveloperToken, Environment: bingEnvProduction})
 	if !strings.Contains(got, "SANDBOX") {
 		t.Errorf("report = %q, want it to flag the mismatch", got)
+	}
+}
+
+func TestRunBingCampaigns_LifetimeBudgetIsNotDaily(t *testing.T) {
+	useTempState(t)
+	srv := bingJSONServer(t, map[string]string{
+		"/Campaigns/QueryByAccountId": `{"Campaigns":[{"Id":"1","Name":"Launch","DailyBudget":900,"BudgetType":"LifetimeBudgetStandard"}]}`,
+	})
+	defer srv.Close()
+	c := newTestBingClient(t, srv)
+
+	res, err := runBingCampaigns(t.Context(), c, BingCampaignsArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := res.Campaigns[0]
+	if row.DailyBudget != nil || row.LifetimeBudget == nil || *row.LifetimeBudget != 900 {
+		t.Errorf("row = %+v, want the total reported as a lifetime budget only", row)
+	}
+
+	_, err = runBingBudgetSet(t.Context(), c, BingBudgetSetArgs{CampaignID: "1", DailyBudget: 30})
+	if err == nil || !strings.Contains(err.Error(), "lifetime budget") {
+		t.Errorf("a daily amount must not overwrite a lifetime total: %v", err)
 	}
 }

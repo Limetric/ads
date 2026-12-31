@@ -262,15 +262,18 @@ namespaced" means once there is more than one network.
 | `bing_campaigns` | `ads bing campaigns` | Campaign Management `Campaigns/QueryByAccountId` |
 | `bing_ad_groups` | `ads bing ad-groups` | Campaign Management `AdGroups/QueryByCampaignId` |
 | `bing_keywords` | `ads bing keywords` | Campaign Management `Keywords/QueryByAdGroupId` |
+| `bing_ads` | `ads bing ads` | Campaign Management `Ads/QueryByAdGroupId` |
+| `bing_negative_keywords` | `ads bing negative-keywords` | Campaign Management `NegativeKeywords/QueryByEntityIds` |
+| `bing_keyword_ideas` | `ads bing keyword-ideas` | Ad Insight `KeywordIdeas/Query` |
 | `bing_campaign_performance` | `ads bing campaign-performance` | Reporting `CampaignPerformanceReportRequest` |
 | `bing_keyword_performance` | `ads bing keyword-performance` | Reporting `KeywordPerformanceReportRequest` |
 | `bing_ad_performance` | `ads bing ad-performance` | Reporting `AdPerformanceReportRequest` |
+| `bing_search_terms` | `ads bing search-terms` | Reporting `SearchQueryPerformanceReportRequest` |
 | `bing_report_fetch` | `ads bing report fetch <job>` | Reporting `GenerateReport/Poll` + download |
 | `bing_set_campaign_budget` | `ads bing budget set` | Campaign Management `Campaigns` (PUT) |
 
-Deliberately absent, because Microsoft has no v13 equivalent: `bing_search` and
-`bing_report` (no query language), `bing_keyword_ideas` / `bing_keyword_forecasts`,
-`bing_geo_targets`, `bing_recommendations`, `bing_pmax`.
+Deliberately absent, because Microsoft has no query language: `bing_search` and
+`bing_report`.
 
 ### Shared commands, Bing dimension
 

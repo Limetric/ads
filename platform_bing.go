@@ -15,9 +15,8 @@ const bingPlatformName = "bing"
 // and `bing_…` over MCP.
 //
 // Bing exposes what Bing has. There is no `bing_search`, because Microsoft has
-// no query language, and no `bing_keyword_ideas`, because the Ad Insight
-// equivalent is not part of v1 — a tool that answered "unsupported" would be
-// worse than its absence, since an agent has to call it to find out.
+// no query language — a tool that answered "unsupported" would be worse than its
+// absence, since an agent has to call it to find out.
 var bingPlatform = registerPlatform(&Platform{
 	Name:  bingPlatformName,
 	Title: "Microsoft Advertising",
@@ -31,9 +30,13 @@ var bingPlatform = registerPlatform(&Platform{
 		bingCampaignsCmd,
 		bingAdGroupsCmd,
 		bingKeywordsCmd,
+		bingAdsCmd,
+		bingNegativeKeywordsCmd,
+		bingKeywordIdeasCmd,
 		bingCampaignPerformanceCmd,
 		bingKeywordPerformanceCmd,
 		bingAdPerformanceCmd,
+		bingSearchTermsCmd,
 		bingReportCmd,
 		bingBudgetCmd,
 	},

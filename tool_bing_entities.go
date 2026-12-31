@@ -29,7 +29,10 @@ type BingCampaignRow struct {
 	CampaignType string   `json:"campaign_type,omitempty"`
 	SubType      string   `json:"sub_type,omitempty"`
 	DailyBudget  *float64 `json:"daily_budget,omitempty"`
-	BudgetType   string   `json:"budget_type,omitempty"`
+	// LifetimeBudget is set instead of DailyBudget when the campaign's budget
+	// covers its whole run.
+	LifetimeBudget *float64 `json:"lifetime_budget,omitempty"`
+	BudgetType     string   `json:"budget_type,omitempty"`
 	// SharedBudgetID is set when the campaign draws on a shared budget, in
 	// which case daily_budget belongs to the budget, not this campaign.
 	SharedBudgetID string `json:"shared_budget_id,omitempty"`
@@ -67,6 +70,9 @@ func runBingCampaigns(ctx context.Context, c *BingClient, args BingCampaignsArgs
 			DailyBudget:  campaign.DailyBudget,
 			BudgetType:   campaign.BudgetType,
 			TimeZone:     campaign.TimeZone,
+		}
+		if campaign.hasLifetimeBudget() {
+			row.DailyBudget, row.LifetimeBudget = nil, campaign.DailyBudget
 		}
 		row.SharedBudgetID = campaign.sharedBudgetID()
 		row.BidStrategyID = campaign.portfolioBidStrategyID()
