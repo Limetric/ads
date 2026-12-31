@@ -158,6 +158,51 @@ A campaign with a lifetime budget shows `lifetime_budget` instead of
 `negative-keywords` lists what is set directly on the campaign or ad group.
 Negatives from shared lists are not included.
 
+### Changing things
+
+Every write shows a preview first and changes nothing until you confirm it.
+
+```bash
+ads bing pause  --type campaign --id 1
+ads bing enable --type ad_group --id 1~2            # campaignId~adGroupId
+ads bing pause  --type keyword  --id 2~3            # adGroupId~keywordId, same for ads
+
+ads bing keywords add    --ad-group-id 2 --keyword "red shoes|EXACT" --keyword "trainers|PHRASE"
+ads bing keywords remove --ad-group-id 2 --keyword-id 3
+ads bing bidding set-keyword-bid --ad-group-id 2 --keyword-id 3 --new-bid 1.25
+
+ads bing negative-keywords add    --campaign-id 1 --keyword free --match-type PHRASE
+ads bing negative-keywords remove --campaign-id 1 --negative-keyword-id 9
+```
+
+- New keywords start active, at the ad group's default bid.
+- Microsoft has no broad negative keywords, only exact and phrase.
+- Removing keywords or negatives takes two confirmations.
+- A keyword without its own bid has nothing to compare an increase with. Pass
+  `--current-bid` with the ad group's default bid to have the increase checked.
+
+### Creating a campaign
+
+Campaigns, ad groups, and ads are always created **paused**. The confirmed write
+returns the new ID in `created_ids`.
+
+```bash
+ads bing campaign create --name "Shoes" --daily-budget 25 --language English --location-id 190
+ads bing adgroup create  --campaign-id 1 --name "Trainers" --cpc-bid 0.80
+ads bing ad draft-rsa    --ad-group-id 2 --final-url https://example.com \
+  --headline "Red shoes" --headline "Free returns" --headline "Shop trainers" \
+  --description "New styles every week." --description "Order today."
+```
+
+- Only Search campaigns can be created.
+- **Without `--location-id` a campaign targets the whole world.** `ads` cannot add
+  locations to a campaign afterwards; use the Microsoft Advertising UI.
+- `--bidding-strategy` is `ENHANCED_CPC` (default), `MAXIMIZE_CLICKS`,
+  `MAXIMIZE_CONVERSIONS` (optionally with `--target-cpa`), or
+  `MAXIMIZE_CONVERSION_VALUE`. The last two need conversion tracking. A target
+  ROAS has to be set in the UI.
+- The time zone defaults to the account's.
+
 ### Keyword ideas
 
 `keyword-ideas` needs at least one Microsoft location ID, because search volume
@@ -172,7 +217,7 @@ The 50 most relevant ideas are returned; raise that with `--limit`.
 
 ## Tool coverage
 
-Bing exposes what Microsoft has — 14 tools, each an `ads bing …` subcommand and
+Bing exposes what Microsoft has — 24 tools, each an `ads bing …` subcommand and
 a `bing_…` MCP tool. See [`name-map.md`](name-map.md) for the full map.
 
 **Reads** — `list_accounts`, `account_info`, `campaigns`, `ad_groups`,
@@ -181,13 +226,16 @@ a `bing_…` MCP tool. See [`name-map.md`](name-map.md) for the full map.
 `keyword_performance`, `ad_performance`, `search_terms` (metrics, via
 Reporting), plus `report_fetch` for a queued report.
 
-**Writes** — `set_campaign_budget`, through the same preview-then-confirm flow
-and the same spend cap as Google's.
+**Writes** — `set_campaign_budget`, `draft_campaign`, `create_ad_group`,
+`draft_responsive_search_ad`, `pause_entity`, `enable_entity`, `draft_keywords`,
+`remove_keywords`, `update_keyword_bid`, `add_negative_keywords`, and
+`remove_negative_keywords`, all through the same preview-then-confirm flow as
+Google's.
 
-That cap is shared, and its environment variable keeps Google's name:
-`GOOGLE_ADS_MAX_DAILY_BUDGET` (currency units, default 50) also bounds
-`ads bing budget set`. Since Bing budgets are already in currency units, a
-`--daily-budget 100` is rejected until you raise it.
+The [guard rails](google.md#guard-rails) are shared too. `ADS_MAX_DAILY_BUDGET`
+(currency units, default 50) bounds every Bing budget, so a `--daily-budget 100`
+is rejected until you raise it. `ADS_MAX_BID_INCREASE_PCT` bounds keyword bids,
+and `ADS_BLOCKED_OPS` refuses the operations you name.
 
 There is deliberately no `bing_search`: Microsoft has no query language. A tool
 that only ever answers "unsupported" is worse than its absence, because an agent

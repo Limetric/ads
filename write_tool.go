@@ -34,6 +34,9 @@ type WriteResult struct {
 	// ResourceNames contains resources created or changed by the confirmed
 	// mutation, when Google Ads returned them.
 	ResourceNames []string `json:"resource_names,omitempty"`
+	// CreatedIDs contains the IDs of what the confirmed write created, when the
+	// platform returns IDs rather than resource names.
+	CreatedIDs []string `json:"created_ids,omitempty"`
 	// StatusAfterApply is the lifecycle status the entity will hold once
 	// applied (set by create tools so agents know whether to enable it).
 	StatusAfterApply string `json:"status_after_apply,omitempty"`
@@ -116,6 +119,7 @@ func applyConsumed(ctx context.Context, c mutationApplier, p *PendingMutation) (
 		Applied:       true,
 		Detail:        p.Summary,
 		ResourceNames: resourceNamesFromResults(outcome.Results),
+		CreatedIDs:    outcome.CreatedIDs,
 	}, nil
 }
 

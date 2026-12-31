@@ -118,6 +118,17 @@ All Google commands below are prefixed with `ads google`; the shared ones
 New entities (campaigns, ad groups, ads, PMax) are created **PAUSED** by default;
 the preview's `next_action_hint` shows how to `enable` them afterward.
 
+## Microsoft Advertising (Bing)
+
+`ads bing …` covers accounts, campaigns, ad groups, ads, keywords, negatives,
+keyword ideas, performance reports, and search terms, plus the matching writes.
+Run `ads bing --help` for the list. Three differences from Google:
+
+- Money is plain currency, not micros.
+- There is no query language. Reports may be queued: fetch them with
+  `ads bing report fetch <job>`.
+- A new entity's ID is in `created_ids` after `ads confirm`.
+
 ## Over MCP
 
 The same tools are served by `ads mcp` under platform-prefixed names —

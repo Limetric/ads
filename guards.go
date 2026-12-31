@@ -17,9 +17,29 @@ import (
 // SafetyConfig holds write-guard thresholds. Values have conservative defaults
 // and are overridable via environment variables.
 type SafetyConfig struct {
-	MaxDailyBudget    float64  // GOOGLE_ADS_MAX_DAILY_BUDGET (currency units), default 50.0
-	MaxBidIncreasePct float64  // GOOGLE_ADS_MAX_BID_INCREASE_PCT, default 100
-	BlockedOperations []string // GOOGLE_ADS_BLOCKED_OPS (comma-separated)
+	MaxDailyBudget    float64  // ADS_MAX_DAILY_BUDGET (currency units), default 50.0
+	MaxBidIncreasePct float64  // ADS_MAX_BID_INCREASE_PCT, default 100
+	BlockedOperations []string // ADS_BLOCKED_OPS (comma-separated)
+}
+
+// guardEnv reads one guard setting. The guards cover every platform, so their
+// names are neutral; the GOOGLE_ADS_ spelling from when Google was the only one
+// still works, and is used only when the neutral name is unset.
+func guardEnv(name string) string {
+	old := "GOOGLE_" + name
+	value, oldValue := strings.TrimSpace(os.Getenv(name)), strings.TrimSpace(os.Getenv(old))
+	switch {
+	case oldValue == "":
+		return value
+	case value == "":
+		warnOnce("%s is deprecated — rename it to %s. It limits writes on every platform, not only Google's.", old, name)
+		return oldValue
+	default:
+		if value != oldValue {
+			warnOnce("%s is ignored because %s is set — remove the old name.", old, name)
+		}
+		return value
+	}
 }
 
 func defaultSafetyConfig() SafetyConfig {
@@ -32,13 +52,13 @@ func defaultSafetyConfig() SafetyConfig {
 // is always false) and a negative cap is meaningless (issue #12).
 func loadSafetyConfig() SafetyConfig {
 	cfg := defaultSafetyConfig()
-	if f, ok := parseGuardValue(os.Getenv("GOOGLE_ADS_MAX_DAILY_BUDGET")); ok {
+	if f, ok := parseGuardValue(guardEnv("ADS_MAX_DAILY_BUDGET")); ok {
 		cfg.MaxDailyBudget = f
 	}
-	if f, ok := parseGuardValue(os.Getenv("GOOGLE_ADS_MAX_BID_INCREASE_PCT")); ok {
+	if f, ok := parseGuardValue(guardEnv("ADS_MAX_BID_INCREASE_PCT")); ok {
 		cfg.MaxBidIncreasePct = f
 	}
-	if v := strings.TrimSpace(os.Getenv("GOOGLE_ADS_BLOCKED_OPS")); v != "" {
+	if v := guardEnv("ADS_BLOCKED_OPS"); v != "" {
 		for _, p := range strings.Split(v, ",") {
 			if p = strings.TrimSpace(p); p != "" {
 				cfg.BlockedOperations = append(cfg.BlockedOperations, p)
@@ -66,7 +86,7 @@ func parseGuardValue(v string) (float64, bool) {
 // The comparison is written so a NaN budget also fails.
 func checkBudgetCap(dailyBudget float64, cfg SafetyConfig) error {
 	if !(dailyBudget <= cfg.MaxDailyBudget) {
-		return fmt.Errorf("daily budget %.2f exceeds maximum %.2f (raise GOOGLE_ADS_MAX_DAILY_BUDGET to allow)", dailyBudget, cfg.MaxDailyBudget)
+		return fmt.Errorf("daily budget %.2f exceeds maximum %.2f (raise ADS_MAX_DAILY_BUDGET to allow)", dailyBudget, cfg.MaxDailyBudget)
 	}
 	return nil
 }
@@ -79,7 +99,7 @@ func checkBidIncrease(currentBid, proposedBid float64, cfg SafetyConfig) error {
 	}
 	increasePct := ((proposedBid - currentBid) / currentBid) * 100
 	if increasePct > cfg.MaxBidIncreasePct {
-		return fmt.Errorf("bid increase %.0f%% exceeds maximum %.0f%%", increasePct, cfg.MaxBidIncreasePct)
+		return fmt.Errorf("bid increase %.0f%% exceeds maximum %.0f%% (raise ADS_MAX_BID_INCREASE_PCT to allow)", increasePct, cfg.MaxBidIncreasePct)
 	}
 	return nil
 }
@@ -87,7 +107,7 @@ func checkBidIncrease(currentBid, proposedBid float64, cfg SafetyConfig) error {
 // revalidateBudgetCaps re-checks the daily-budget cap for every staged
 // campaign-budget amount in a pending mutation's operations. `ads confirm`
 // runs it against the CURRENT configuration before consuming a token, so
-// tightening GOOGLE_ADS_MAX_DAILY_BUDGET between preview and confirm is
+// tightening ADS_MAX_DAILY_BUDGET between preview and confirm is
 // enforced on the generic confirm path just as re-running the original
 // command enforces it on the per-tool path.
 func revalidateBudgetCaps(ops []any, cfg SafetyConfig) error {

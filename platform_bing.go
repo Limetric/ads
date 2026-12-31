@@ -39,6 +39,12 @@ var bingPlatform = registerPlatform(&Platform{
 		bingSearchTermsCmd,
 		bingReportCmd,
 		bingBudgetCmd,
+		bingCampaignCmd,
+		bingAdGroupCmd,
+		bingAdCmd,
+		bingBiddingCmd,
+		bingPauseCmd,
+		bingEnableCmd,
 	},
 
 	Login:          bingLoginCmd,

@@ -81,6 +81,46 @@ func addBingTools(reg *toolRegistrar, client *BingClient) {
 	addTool(reg, client, "set_campaign_budget",
 		"Set a campaign's daily budget, in the account's currency (NOT micros — Microsoft uses plain amounts). Returns a preview + confirm token; pass Confirm to apply.",
 		runBingBudgetSet)
+
+	addTool(reg, client, "draft_campaign",
+		"Create a Search campaign, always paused. The budget is in the account's currency, not micros. Give location_ids, or it targets the whole world. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingDraftCampaign)
+
+	addTool(reg, client, "create_ad_group",
+		"Create an ad group in a campaign, always paused. Bids are in the account's currency, not micros. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingCreateAdGroup)
+
+	addTool(reg, client, "draft_responsive_search_ad",
+		"Create a responsive search ad (3-15 headlines, 2-4 descriptions), always paused. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingDraftResponsiveSearchAd)
+
+	addTool(reg, client, "pause_entity",
+		"Pause a campaign, ad group, ad, or keyword. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingPauseEntity)
+
+	addTool(reg, client, "enable_entity",
+		"Enable a campaign, ad group, ad, or keyword, so it can spend. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingEnableEntity)
+
+	addTool(reg, client, "draft_keywords",
+		"Add keywords to an ad group. They start active. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingDraftKeywords)
+
+	addTool(reg, client, "remove_keywords",
+		"Remove keywords from an ad group. DESTRUCTIVE: needs two confirmations.",
+		runBingRemoveKeywords)
+
+	addTool(reg, client, "update_keyword_bid",
+		"Set or clear a keyword's own bid, in the account's currency (NOT micros). Returns a preview + confirm token; pass Confirm to apply.",
+		runBingUpdateKeywordBid)
+
+	addTool(reg, client, "add_negative_keywords",
+		"Add exact or phrase negative keywords to a campaign or an ad group; Microsoft has no broad negatives. Returns a preview + confirm token; pass Confirm to apply.",
+		runBingAddNegativeKeywords)
+
+	addTool(reg, client, "remove_negative_keywords",
+		"Remove negative keywords from a campaign or an ad group. DESTRUCTIVE: needs two confirmations.",
+		runBingRemoveNegativeKeywords)
 }
 
 // The metric tools share one handler, parameterized by preset. MCP tool

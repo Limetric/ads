@@ -97,9 +97,9 @@ default_customer_id = "1234567890"
 | `GOOGLE_ADS_CLIENT_SECRET` | OAuth client secret |
 | `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | Manager (MCC) account, when operating through one |
 | `GOOGLE_ADS_CUSTOMER_ID` | Default account, so `--customer-id` can be omitted |
-| `GOOGLE_ADS_MAX_DAILY_BUDGET` | Guard rail: reject budgets above this |
-| `GOOGLE_ADS_MAX_BID_INCREASE_PCT` | Guard rail: reject bid increases above this |
-| `GOOGLE_ADS_BLOCKED_OPS` | Guard rail: refuse these mutation operations |
+| `ADS_MAX_DAILY_BUDGET` | Guard rail: reject budgets above this |
+| `ADS_MAX_BID_INCREASE_PCT` | Guard rail: reject bid increases above this |
+| `ADS_BLOCKED_OPS` | Guard rail: refuse these mutation operations |
 
 `GOOGLE_ADS_REFRESH_TOKEN` is deprecated — see
 [where the refresh token lives](../README.md#where-the-refresh-token-lives).
@@ -619,23 +619,24 @@ conservative defaults — you are more likely to be *raising* these than setting
 them for the first time:
 
 ```bash
-export GOOGLE_ADS_MAX_DAILY_BUDGET=500          # currency units, default 50
-export GOOGLE_ADS_MAX_BID_INCREASE_PCT=50       # percent, default 100
-export GOOGLE_ADS_BLOCKED_OPS=remove_entity,remove_keywords
+export ADS_MAX_DAILY_BUDGET=500          # currency units, default 50
+export ADS_MAX_BID_INCREASE_PCT=50       # percent, default 100
+export ADS_BLOCKED_OPS=remove_entity,remove_keywords
 ```
 
 The spend cap is in **currency units, not micros** — a budget of 5000000 micros
 is checked as 5. The default of 50 is deliberately low, so the first real budget
 you set may well be rejected; the error tells you which variable to raise.
 
-`GOOGLE_ADS_BLOCKED_OPS` is a comma-separated list of **unprefixed tool names**
+`ADS_BLOCKED_OPS` is a comma-separated list of **unprefixed tool names**
 (`remove_entity`, `delete_campaign_budget`, `remove_keywords`,
 `apply_recommendation`, …) — the names in
 [`name-map.md`](name-map.md) without the `google_` prefix. A blocked operation
 fails before anything is staged.
 
-These variables are Google-named but global: they also govern
-[Bing's](bing.md) budget writes.
+The guards cover every platform, so they also apply to [Bing's](bing.md) writes.
+Their old names, which start with `GOOGLE_ADS_`, still work but are deprecated.
+When both are set, the new name wins.
 
 A client-side allow-list also rejects invalid `googleAds:mutate` operation keys
 before they reach the API, and `ads audit` logs every write that was applied.

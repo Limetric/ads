@@ -256,6 +256,9 @@ func restageForDoubleConfirm(p *PendingMutation) (*PendingMutation, error) {
 // them. Rendering them is the caller's job (see WriteResult).
 type applyOutcome struct {
 	Results []json.RawMessage
+	// CreatedIDs are the IDs of what the write created, from a platform that
+	// returns bare IDs rather than resource names.
+	CreatedIDs []string
 }
 
 // mutationApplier executes a confirmed write against one platform's API. Each

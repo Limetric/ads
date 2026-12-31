@@ -219,7 +219,9 @@ is platform-neutral and overrides the store directory.
 | `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | Google provider |
 | `GOOGLE_ADS_CUSTOMER_ID` | Google provider |
 | `GOOGLE_ADS_API_BASE_URL` | Google provider (per-platform base-URL override; `httptest` hooks in here) |
-| `GOOGLE_ADS_MAX_DAILY_BUDGET` | Google provider (safety guards) |
+| `ADS_MAX_DAILY_BUDGET` | Shared (safety guards); was `GOOGLE_ADS_MAX_DAILY_BUDGET`, which still works |
+| `ADS_MAX_BID_INCREASE_PCT` | Shared (safety guards); was `GOOGLE_ADS_MAX_BID_INCREASE_PCT`, which still works |
+| `ADS_BLOCKED_OPS` | Shared (safety guards); was `GOOGLE_ADS_BLOCKED_OPS`, which still works |
 
 ## Distribution names
 
@@ -271,6 +273,15 @@ namespaced" means once there is more than one network.
 | `bing_search_terms` | `ads bing search-terms` | Reporting `SearchQueryPerformanceReportRequest` |
 | `bing_report_fetch` | `ads bing report fetch <job>` | Reporting `GenerateReport/Poll` + download |
 | `bing_set_campaign_budget` | `ads bing budget set` | Campaign Management `Campaigns` (PUT) |
+| `bing_draft_campaign` | `ads bing campaign create` | Campaign Management `Campaigns` + `CampaignCriterions` (POST) |
+| `bing_create_ad_group` | `ads bing adgroup create` | Campaign Management `AdGroups` (POST) |
+| `bing_draft_responsive_search_ad` | `ads bing ad draft-rsa` | Campaign Management `Ads` (POST) |
+| `bing_pause_entity` / `bing_enable_entity` | `ads bing pause` / `ads bing enable` | Campaign Management `Campaigns`, `AdGroups`, `Ads`, `Keywords` (PUT) |
+| `bing_draft_keywords` | `ads bing keywords add` | Campaign Management `Keywords` (POST) |
+| `bing_remove_keywords` | `ads bing keywords remove` | Campaign Management `Keywords` (DELETE) |
+| `bing_update_keyword_bid` | `ads bing bidding set-keyword-bid` | Campaign Management `Keywords` (PUT) |
+| `bing_add_negative_keywords` | `ads bing negative-keywords add` | Campaign Management `EntityNegativeKeywords` (POST) |
+| `bing_remove_negative_keywords` | `ads bing negative-keywords remove` | Campaign Management `EntityNegativeKeywords` (DELETE) |
 
 Deliberately absent, because Microsoft has no query language: `bing_search` and
 `bing_report`.
