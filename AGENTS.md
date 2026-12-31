@@ -78,7 +78,8 @@ Core (platform-neutral):
   knows a write's *platform*, never its payload.
 - `write_tool.go` — `WriteResult`, and the shared apply path over the
   `mutationApplier` interface each platform's client implements.
-- `guards.go` — spend cap, bid-increase limit, blocked-op list.
+- `guards.go` — spend cap, bid-increase limit, blocked-op list. The `ADS_*`
+  variables cover every platform; their `GOOGLE_ADS_*` spellings are deprecated.
 - `color.go` — the terminal palette (`styles`) the human-facing commands render
   with. Colour applies only to a terminal, and only when the user hasn't opted
   out; JSON results and MCP output never go through it.
@@ -109,7 +110,7 @@ Microsoft Advertising (Bing) provider:
   → download ZIP → parse CSV) and the on-disk job handles that let a slow report
   be collected by a different process.
 - `login_bing.go` — `ads login bing` (authorization code + PKCE).
-- `write_bing.go` — Bing's dispatch route and per-item partial-failure handling.
+- `write_bing.go` — Bing's dispatch routes and per-item partial-failure handling.
 - `tool_bing_*.go` — one file per tool group. Test lives next to it.
 
 ## Conventions (match these)

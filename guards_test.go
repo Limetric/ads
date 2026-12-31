@@ -144,6 +144,27 @@ func TestLoadSafetyConfigFromEnv(t *testing.T) {
 	}
 }
 
+func TestLoadSafetyConfig_NeutralNames(t *testing.T) {
+	t.Setenv("GOOGLE_ADS_MAX_DAILY_BUDGET", "200")
+	t.Setenv("GOOGLE_ADS_BLOCKED_OPS", "remove_ad")
+	t.Setenv("ADS_MAX_DAILY_BUDGET", "75")
+	t.Setenv("ADS_MAX_BID_INCREASE_PCT", "20")
+	warnings := captureWarnings(t)
+	cfg := loadSafetyConfig()
+	if cfg.MaxDailyBudget != 75 || cfg.MaxBidIncreasePct != 20 {
+		t.Errorf("the neutral names must win: %+v", cfg)
+	}
+	// The old name alone keeps protecting an account set up before the rename.
+	if len(cfg.BlockedOperations) != 1 || cfg.BlockedOperations[0] != "remove_ad" {
+		t.Errorf("blocked operations = %v", cfg.BlockedOperations)
+	}
+	for _, want := range []string{"GOOGLE_ADS_MAX_DAILY_BUDGET is ignored", "GOOGLE_ADS_BLOCKED_OPS is deprecated"} {
+		if !strings.Contains(warnings.String(), want) {
+			t.Errorf("warnings should mention %q: %s", want, warnings.String())
+		}
+	}
+}
+
 func TestLoadSafetyConfig_RejectsBogusOverrides(t *testing.T) {
 	// NaN would disable the cap entirely (x > NaN is always false) and
 	// negative caps are meaningless — both must keep the default (issue #12).

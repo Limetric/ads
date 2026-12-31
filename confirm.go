@@ -40,6 +40,9 @@ func runConfirm(ctx context.Context, c mutationApplier, token string) (ConfirmRe
 	if err := revalidateBudgetAmounts(peeked.BudgetAmounts, cfg); err != nil {
 		return ConfirmResult{}, toolError(peeked.Tool, err)
 	}
+	if err := revalidateBidChange(peeked.BidChange, cfg); err != nil {
+		return ConfirmResult{}, toolError(peeked.Tool, err)
+	}
 	p, err := consumeMutation(token)
 	if err != nil {
 		return ConfirmResult{}, err

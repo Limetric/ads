@@ -454,6 +454,22 @@ func bingPartialErrors(errs []bingErrorItem, total int) error {
 	if len(errs) == 0 {
 		return nil
 	}
+	// One item can break several rules at once, so failures are counted by
+	// index and not by error.
+	failedItems, failed := map[int]bool{}, 0
+	for _, e := range errs {
+		if e.Index == nil {
+			failed++
+		} else if !failedItems[*e.Index] {
+			failedItems[*e.Index] = true
+			failed++
+		}
+	}
+	return bingItemErrors(errs, failed, total)
+}
+
+// bingItemErrors reports that failed of total items were not applied, and why.
+func bingItemErrors(errs []bingErrorItem, failed, total int) error {
 	parts := make([]string, 0, len(errs))
 	for _, e := range errs {
 		if e.Index != nil {
@@ -462,11 +478,8 @@ func bingPartialErrors(errs []bingErrorItem, total int) error {
 		}
 		parts = append(parts, e.describe())
 	}
-	applied := total - len(errs)
-	if applied < 0 {
-		applied = 0
-	}
-	return fmt.Errorf("%d of %d item(s) applied; %d failed: %s", applied, total, len(errs), strings.Join(parts, " | "))
+	failed = min(failed, total)
+	return fmt.Errorf("%d of %d item(s) applied; %d failed: %s", total-failed, total, failed, strings.Join(parts, " | "))
 }
 
 // --- customer management --------------------------------------------------
@@ -570,6 +583,8 @@ type BingCampaign struct {
 	// through sharedBudgetID: the field is meaningful by value, not by presence.
 	BudgetID *string `json:"BudgetId"`
 	TimeZone string  `json:"TimeZone,omitempty"`
+	// Languages is empty when each ad group sets its own.
+	Languages []string `json:"Languages,omitempty"`
 	// BidStrategyID references a portfolio bid strategy, with the same
 	// value semantics as BudgetID. Read it through portfolioBidStrategyID.
 	BidStrategyID *string `json:"BidStrategyId,omitempty"`

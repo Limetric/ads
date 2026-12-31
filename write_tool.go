@@ -34,6 +34,9 @@ type WriteResult struct {
 	// ResourceNames contains resources created or changed by the confirmed
 	// mutation, when Google Ads returned them.
 	ResourceNames []string `json:"resource_names,omitempty"`
+	// CreatedIDs contains the IDs of what the confirmed write created, when the
+	// platform returns IDs rather than resource names.
+	CreatedIDs []string `json:"created_ids,omitempty"`
 	// StatusAfterApply is the lifecycle status the entity will hold once
 	// applied (set by create tools so agents know whether to enable it).
 	StatusAfterApply string `json:"status_after_apply,omitempty"`
@@ -86,10 +89,14 @@ func applyConfirmed(ctx context.Context, c mutationApplier, tool, confirm string
 // operations for their second confirmation, otherwise applies and audits.
 // Shared by the per-tool confirm path (applyConfirmed) and `ads confirm`.
 func applyConsumed(ctx context.Context, c mutationApplier, p *PendingMutation) (WriteResult, error) {
-	// The spend cap is re-checked against the configuration in force *now*, not
-	// the one that was in force when the preview was staged — tightening it has
+	// The spend limits are re-checked against the configuration in force *now*, not
+	// the one that was in force when the preview was staged — tightening them has
 	// to be enforced on every path that can still apply the write.
-	if err := revalidateBudgetAmounts(p.BudgetAmounts, loadSafetyConfig()); err != nil {
+	cfg := loadSafetyConfig()
+	if err := revalidateBudgetAmounts(p.BudgetAmounts, cfg); err != nil {
+		return WriteResult{}, toolError(p.Tool, err)
+	}
+	if err := revalidateBidChange(p.BidChange, cfg); err != nil {
 		return WriteResult{}, toolError(p.Tool, err)
 	}
 	// Destructive operations take two confirmations: the first consume
@@ -116,6 +123,7 @@ func applyConsumed(ctx context.Context, c mutationApplier, p *PendingMutation) (
 		Applied:       true,
 		Detail:        p.Summary,
 		ResourceNames: resourceNamesFromResults(outcome.Results),
+		CreatedIDs:    outcome.CreatedIDs,
 	}, nil
 }
 
