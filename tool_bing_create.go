@@ -257,17 +257,20 @@ func runBingDraftResponsiveSearchAd(ctx context.Context, c *BingClient, args Bin
 		"Headlines":    bingTextAssets(args.Headlines),
 		"Descriptions": bingTextAssets(args.Descriptions),
 	}
+	displayPath := ""
 	if args.Path1 != "" {
 		ad["Path1"] = args.Path1
+		displayPath = "\nDisplay path: " + args.Path1
 	}
 	if args.Path2 != "" {
 		ad["Path2"] = args.Path2
+		displayPath += "/" + args.Path2
 	}
 	res, err := previewBingWrite(pendingWrite{
 		Tool:       tool,
 		CustomerID: accountID,
-		Summary: fmt.Sprintf("Create paused responsive search ad in ad group %s\nHeadlines: %s\nDescriptions: %s\nLanding page: %s",
-			adGroupID, strings.Join(args.Headlines, " | "), strings.Join(args.Descriptions, " | "), args.FinalURL),
+		Summary: fmt.Sprintf("Create paused responsive search ad in ad group %s\nHeadlines: %s\nDescriptions: %s\nLanding page: %s%s",
+			adGroupID, strings.Join(args.Headlines, " | "), strings.Join(args.Descriptions, " | "), args.FinalURL, displayPath),
 		Dispatch:   dispatchBingCreateAd,
 		Operations: []any{map[string]any{"AdGroupId": adGroupID, "Ads": []any{ad}}},
 	})

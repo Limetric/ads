@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -126,11 +127,12 @@ func bingRequestBody(ops []any, i int) (map[string]any, error) {
 // bingWriteResponse is the union of what the write operations return. An ID is
 // null where the item at that position was not added.
 type bingWriteResponse struct {
-	CampaignIDs        []*string `json:"CampaignIds"`
-	AdGroupIDs         []*string `json:"AdGroupIds"`
-	AdIDs              []*string `json:"AdIds"`
-	KeywordIDs         []*string `json:"KeywordIds"`
-	NegativeKeywordIDs []*struct {
+	CampaignIDs          []*string `json:"CampaignIds"`
+	AdGroupIDs           []*string `json:"AdGroupIds"`
+	AdIDs                []*string `json:"AdIds"`
+	KeywordIDs           []*string `json:"KeywordIds"`
+	CampaignCriterionIDs []*string `json:"CampaignCriterionIds"`
+	NegativeKeywordIDs   []*struct {
 		IDs []*string `json:"Ids"`
 	} `json:"NegativeKeywordIds"`
 
@@ -143,46 +145,59 @@ type bingWriteResponse struct {
 	} `json:"NestedPartialErrors"`
 }
 
-// createdIDs lists the IDs of everything that was added.
-func (r bingWriteResponse) createdIDs() []string {
-	lists := [][]*string{r.CampaignIDs, r.AdGroupIDs, r.AdIDs, r.KeywordIDs}
+// createdIDs lists the IDs of everything that was added, and the positions in a
+// batch of total items that got no ID.
+func (r bingWriteResponse) createdIDs(total int) (ids []string, missing []int) {
+	lists := [][]*string{r.CampaignIDs, r.AdGroupIDs, r.AdIDs, r.KeywordIDs, r.CampaignCriterionIDs}
 	for _, entity := range r.NegativeKeywordIDs {
 		if entity != nil {
 			lists = append(lists, entity.IDs)
 		}
 	}
-	var ids []string
-	for _, list := range lists {
-		for _, id := range list {
-			if id != nil {
-				ids = append(ids, *id)
-			}
+	all := slices.Concat(lists...)
+	for i := range max(total, len(all)) {
+		if i < len(all) && all[i] != nil {
+			ids = append(ids, *all[i])
+		} else {
+			missing = append(missing, i)
 		}
 	}
-	return ids
+	return ids, missing
 }
 
-// errors flattens both shapes of partial failure.
-func (r bingWriteResponse) errors() []bingErrorItem {
-	errs := r.PartialErrors
+// failure describes which of a request's total items failed, or returns nil
+// when none did. nested says that the items are inside the request's single
+// entity, as negative keywords are.
+func (r bingWriteResponse) failure(total int, nested bool) error {
+	errs := slices.Clone(r.PartialErrors)
 	for _, entity := range r.NestedPartialErrors {
 		if entity == nil {
 			continue
 		}
-		if len(entity.BatchErrors) == 0 {
+		switch {
+		case nested && len(entity.BatchErrors) == 0:
+			// The entity itself was refused, and every item with it.
+			return fmt.Errorf("0 of %d item(s) applied; all failed: %s", total, entity.describe())
+		case len(entity.BatchErrors) == 0:
 			errs = append(errs, entity.bingErrorItem)
-			continue
+		default:
+			for _, e := range entity.BatchErrors {
+				if !nested {
+					// The item is the entity; the inner index is a detail of it.
+					e.Index = entity.Index
+				}
+				errs = append(errs, e)
+			}
 		}
-		errs = append(errs, entity.BatchErrors...)
 	}
-	return errs
+	return bingPartialErrors(errs, total)
 }
 
 // applyRequest sends one staged request and returns the IDs it created. When
 // part of the batch failed, the error says which items did not land and names
 // the IDs of those that did.
 func (c *BingClient) applyRequest(ctx context.Context, route bingRoute, accountID string, body map[string]any) ([]string, error) {
-	total := bingBatchSize(body[route.Items])
+	total, nested := bingBatchSize(body[route.Items])
 	if total == 0 {
 		return nil, fmt.Errorf("confirmation is corrupt: it has no %s — re-run the original command for a fresh preview", route.Items)
 	}
@@ -190,8 +205,12 @@ func (c *BingClient) applyRequest(ctx context.Context, route bingRoute, accountI
 	if err := c.call(ctx, bingCampaignService, route.Method, route.Operation, accountID, body, &response, retryWrites); err != nil {
 		return nil, err
 	}
-	created := response.createdIDs()
-	if err := bingPartialErrors(response.errors(), total); err != nil {
+	created, missing := response.createdIDs(total)
+	err := response.failure(total, nested)
+	if err == nil && route.Method == http.MethodPost && len(missing) > 0 {
+		err = fmt.Errorf("the service reported no error but returned no ID for %d of %d item(s), at positions %v (counting from 0) — check what exists before trying again", len(missing), total, missing)
+	}
+	if err != nil {
 		if len(created) > 0 {
 			err = fmt.Errorf("%w — created: %s", err, strings.Join(created, ", "))
 		}
@@ -202,16 +221,16 @@ func (c *BingClient) applyRequest(ctx context.Context, route bingRoute, accountI
 
 // bingBatchSize counts the items in a request. Negative keywords are nested one
 // level down, inside the single entity they belong to.
-func bingBatchSize(items any) int {
+func bingBatchSize(items any) (total int, nested bool) {
 	list, _ := items.([]any)
 	if len(list) == 1 {
 		if entity, ok := list[0].(map[string]any); ok {
-			if nested, ok := entity["NegativeKeywords"].([]any); ok {
-				return len(nested)
+			if negatives, ok := entity["NegativeKeywords"].([]any); ok {
+				return len(negatives), true
 			}
 		}
 	}
-	return len(list)
+	return len(list), false
 }
 
 // applyCampaignCreate creates a campaign and then sets its locations, which
@@ -224,9 +243,6 @@ func (c *BingClient) applyCampaignCreate(ctx context.Context, p *PendingMutation
 	created, err := c.applyRequest(ctx, bingRoutes[dispatchBingCreateCampaign], p.CustomerID, body)
 	if err != nil {
 		return nil, err
-	}
-	if len(created) != 1 {
-		return nil, fmt.Errorf("the service reported success but returned %d campaign IDs — check `ads %s campaigns` before trying again", len(created), bingPlatformName)
 	}
 	for i := 1; i < len(p.Operations); i++ {
 		targets, err := bingRequestBody(p.Operations, i)
