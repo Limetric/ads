@@ -167,8 +167,9 @@ func (r bingWriteResponse) createdIDs(total int) (ids []string, missing []int) {
 
 // failure describes which of a request's total items failed, or returns nil
 // when none did. nested says that the items are inside the request's single
-// entity, as negative keywords are.
-func (r bingWriteResponse) failure(total int, nested bool) error {
+// entity, as negative keywords are. missing lists the positions that got no ID;
+// one that no error explains counts as failed too, because nothing confirms it.
+func (r bingWriteResponse) failure(total int, nested bool, missing []int) error {
 	errs := slices.Clone(r.PartialErrors)
 	for _, entity := range r.NestedPartialErrors {
 		if entity == nil {
@@ -190,6 +191,23 @@ func (r bingWriteResponse) failure(total int, nested bool) error {
 			}
 		}
 	}
+	explained, unplaced := map[int]bool{}, 0
+	for _, e := range errs {
+		if e.Index != nil {
+			explained[*e.Index] = true
+		} else {
+			unplaced++
+		}
+	}
+	for _, i := range missing {
+		switch {
+		case explained[i]:
+		case unplaced > 0:
+			unplaced-- // an error without a position accounts for this one
+		default:
+			errs = append(errs, bingErrorItem{Index: &i, Message: "the service returned neither an ID nor an error; check whether it exists before trying again"})
+		}
+	}
 	return bingPartialErrors(errs, total)
 }
 
@@ -206,10 +224,10 @@ func (c *BingClient) applyRequest(ctx context.Context, route bingRoute, accountI
 		return nil, err
 	}
 	created, missing := response.createdIDs(total)
-	err := response.failure(total, nested)
-	if err == nil && route.Method == http.MethodPost && len(missing) > 0 {
-		err = fmt.Errorf("the service reported no error but returned no ID for %d of %d item(s), at positions %v (counting from 0) — check what exists before trying again", len(missing), total, missing)
+	if route.Method != http.MethodPost {
+		missing = nil // only creating returns IDs
 	}
+	err := response.failure(total, nested, missing)
 	if err != nil {
 		if len(created) > 0 {
 			err = fmt.Errorf("%w — created: %s", err, strings.Join(created, ", "))

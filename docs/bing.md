@@ -178,9 +178,9 @@ ads bing negative-keywords remove --campaign-id 1 --negative-keyword-id 9
 - New keywords start active, at the ad group's default bid.
 - Microsoft has no broad negative keywords, only exact and phrase.
 - Removing keywords or negatives takes two confirmations.
-- The bid-increase guard needs the ad group's default bid when a keyword has no
-  bid of its own, and when `--clear-bid` returns it to that default. Pass it as
-  `--current-bid`; without it, the preview warns that the increase was not checked.
+- `set-keyword-bid` also needs `--campaign-id` with `--clear-bid`, or when the
+  keyword has no bid of its own. The bid-increase guard then reads the ad group's
+  default bid, which Microsoft only looks up through the campaign.
 
 ### Creating a campaign
 

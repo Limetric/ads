@@ -152,6 +152,22 @@ func revalidateBudgetAmounts(amounts []float64, cfg SafetyConfig) error {
 	return nil
 }
 
+// bidChange is the effective bid before and after a write, in the account's
+// currency.
+type bidChange struct {
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+}
+
+// revalidateBidChange re-checks the bid-increase limit for the change a staged
+// write declared (PendingMutation.BidChange).
+func revalidateBidChange(change *bidChange, cfg SafetyConfig) error {
+	if change == nil {
+		return nil
+	}
+	return checkBidIncrease(change.From, change.To, cfg)
+}
+
 // checkBlockedOperation rejects an operation present in the configured block list.
 func checkBlockedOperation(operation string, cfg SafetyConfig) error {
 	for _, b := range cfg.BlockedOperations {

@@ -89,10 +89,14 @@ func applyConfirmed(ctx context.Context, c mutationApplier, tool, confirm string
 // operations for their second confirmation, otherwise applies and audits.
 // Shared by the per-tool confirm path (applyConfirmed) and `ads confirm`.
 func applyConsumed(ctx context.Context, c mutationApplier, p *PendingMutation) (WriteResult, error) {
-	// The spend cap is re-checked against the configuration in force *now*, not
-	// the one that was in force when the preview was staged — tightening it has
+	// The spend limits are re-checked against the configuration in force *now*, not
+	// the one that was in force when the preview was staged — tightening them has
 	// to be enforced on every path that can still apply the write.
-	if err := revalidateBudgetAmounts(p.BudgetAmounts, loadSafetyConfig()); err != nil {
+	cfg := loadSafetyConfig()
+	if err := revalidateBudgetAmounts(p.BudgetAmounts, cfg); err != nil {
+		return WriteResult{}, toolError(p.Tool, err)
+	}
+	if err := revalidateBidChange(p.BidChange, cfg); err != nil {
 		return WriteResult{}, toolError(p.Tool, err)
 	}
 	// Destructive operations take two confirmations: the first consume

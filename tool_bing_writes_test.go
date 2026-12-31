@@ -22,7 +22,7 @@ func bingWriteServer(t *testing.T, responses map[string]string) (*BingClient, *[
 	useTempState(t)
 	reads := map[string]string{
 		"Campaigns/QueryByAccountId":            `{"Campaigns":[{"Id":"1","Name":"Brand","Status":"Active","Languages":["English"]},{"Id":"5","Name":"Bare","Status":"Paused"}]}`,
-		"AdGroups/QueryByCampaignId":            `{"AdGroups":[{"Id":"11","Name":"Core","Status":"Active"}]}`,
+		"AdGroups/QueryByCampaignId":            `{"AdGroups":[{"Id":"11","Name":"Core","Status":"Active","CpcBid":{"Amount":0.5}},{"Id":"12","Name":"No bid","Status":"Active"}]}`,
 		"Ads/QueryByAdGroupId":                  `{"Ads":[{"Id":"31","Type":"ResponsiveSearch","Status":"Paused"}]}`,
 		"Keywords/QueryByAdGroupId":             `{"Keywords":[{"Id":"21","Text":"shoes","MatchType":"Exact","Status":"Active","Bid":{"Amount":1.0}},{"Id":"22","Text":"boots","MatchType":"Broad","Status":"Paused","Bid":null}]}`,
 		"NegativeKeywords/QueryByEntityIds":     `{"EntityNegativeKeywords":[{"NegativeKeywords":[{"Id":"9","Text":"free","MatchType":"Phrase"}]}]}`,
@@ -134,19 +134,19 @@ func TestBingWrites_PreviewThenApply(t *testing.T) {
 			call:    "PUT Keywords",
 			body:    `{"AdGroupId":"11","Keywords":[{"Id":"21","Bid":{"Amount":1.5}}]}`,
 		},
-		"set bid without a baseline": {
+		"set bid over the inherited one": {
 			run: func(ctx context.Context, c *BingClient) (WriteResult, error) {
-				return runBingUpdateKeywordBid(ctx, c, BingUpdateKeywordBidArgs{AdGroupID: "11", KeywordID: "22", NewBid: 9})
+				return runBingUpdateKeywordBid(ctx, c, BingUpdateKeywordBidArgs{CampaignID: "1", AdGroupID: "11", KeywordID: "22", NewBid: 0.9})
 			},
-			preview: []string{"no bid of its own", "was not checked"},
+			preview: []string{"to 0.90, now the ad group's default of 0.50"},
 			call:    "PUT Keywords",
-			body:    `{"AdGroupId":"11","Keywords":[{"Id":"22","Bid":{"Amount":9}}]}`,
+			body:    `{"AdGroupId":"11","Keywords":[{"Id":"22","Bid":{"Amount":0.9}}]}`,
 		},
 		"clear bid": {
 			run: func(ctx context.Context, c *BingClient) (WriteResult, error) {
-				return runBingUpdateKeywordBid(ctx, c, BingUpdateKeywordBidArgs{AdGroupID: "11", KeywordID: "21", ClearBid: true})
+				return runBingUpdateKeywordBid(ctx, c, BingUpdateKeywordBidArgs{CampaignID: "1", AdGroupID: "11", KeywordID: "21", ClearBid: true})
 			},
-			preview: []string{"Clear the bid", "now 1.00", "was not checked"},
+			preview: []string{"Clear the bid", "now 1.00", "default of 0.50 applies"},
 			call:    "PUT Keywords",
 			body:    `{"AdGroupId":"11","Keywords":[{"Id":"21","Bid":{"Amount":null}}]}`,
 		},
@@ -357,13 +357,72 @@ func TestBingWrites_PartialFailureNamesWhatLanded(t *testing.T) {
 		func(c *BingClient) (WriteResult, error) {
 			return runBingDraftKeywords(t.Context(), c, BingDraftKeywordsArgs{AdGroupID: "11", Keywords: []KeywordWithMatchType{{"a", "EXACT"}, {"b", "EXACT"}}})
 		})
-	if err == nil || !strings.Contains(err.Error(), "no ID for 1 of 2") || !strings.Contains(err.Error(), "created: 41") {
+	if err == nil || !strings.Contains(err.Error(), "1 of 2 item(s) applied") || !strings.Contains(err.Error(), "neither an ID nor an error") || !strings.Contains(err.Error(), "created: 41") {
 		t.Errorf("error = %v", err)
 	}
 	err = run(t, "POST AdGroups", `{}`, func(c *BingClient) (WriteResult, error) {
 		return runBingCreateAdGroup(t.Context(), c, BingCreateAdGroupArgs{CampaignID: "1", Name: "New"})
 	})
-	if err == nil || !strings.Contains(err.Error(), "no ID for 1 of 1") {
+	if err == nil || !strings.Contains(err.Error(), "0 of 1 item(s) applied") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+// One explained failure must not hide a second item that got no ID.
+func TestBingWrites_UnexplainedMissingID(t *testing.T) {
+	c, _ := bingWriteServer(t, map[string]string{"POST Keywords": `{"KeywordIds":["41",null,null],"PartialErrors":[{"ErrorCode":"KeywordTooLong","Code":1,"Index":1}]}`})
+	preview, err := runBingDraftKeywords(t.Context(), c, BingDraftKeywordsArgs{AdGroupID: "11", Keywords: []KeywordWithMatchType{{"a", "EXACT"}, {"b", "EXACT"}, {"c", "EXACT"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = confirmBing(t.Context(), c, preview)
+	if err == nil || !strings.Contains(err.Error(), "1 of 3 item(s) applied; 2 failed") || !strings.Contains(err.Error(), "item 2 — ") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+// Both confirm paths enforce the bid limit in force now, and clearing a bid is
+// checked against the default it falls back to.
+func TestBingKeywordBid_LimitAtConfirm(t *testing.T) {
+	args := BingUpdateKeywordBidArgs{AdGroupID: "11", KeywordID: "21", NewBid: 2}
+	for name, confirm := range map[string]func(*BingClient, string) error{
+		"ads confirm": func(c *BingClient, token string) error {
+			_, err := runConfirm(t.Context(), c, token)
+			return err
+		},
+		"tool": func(c *BingClient, token string) error {
+			again := args
+			again.Confirm = token
+			_, err := runBingUpdateKeywordBid(t.Context(), c, again)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, writes := bingWriteServer(t, nil)
+			preview, err := runBingUpdateKeywordBid(t.Context(), c, args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("ADS_MAX_BID_INCREASE_PCT", "20")
+			if err := confirm(c, preview.Token); err == nil || !strings.Contains(err.Error(), "ADS_MAX_BID_INCREASE_PCT") || len(*writes) != 0 {
+				t.Errorf("a lowered limit must stop the write: %v, writes %+v", err, *writes)
+			}
+		})
+	}
+}
+
+func TestBingKeywordBid_ClearOntoHigherDefault(t *testing.T) {
+	useTempState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/AdGroups/") {
+			_, _ = w.Write([]byte(`{"AdGroups":[{"Id":"11","CpcBid":{"Amount":5}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"Keywords":[{"Id":"21","Text":"shoes","Bid":{"Amount":0.1}}]}`))
+	}))
+	defer srv.Close()
+	_, err := runBingUpdateKeywordBid(t.Context(), newTestBingClient(t, srv), BingUpdateKeywordBidArgs{CampaignID: "1", AdGroupID: "11", KeywordID: "21", ClearBid: true})
+	if err == nil || !strings.Contains(err.Error(), "ADS_MAX_BID_INCREASE_PCT") {
 		t.Errorf("error = %v", err)
 	}
 }
@@ -397,22 +456,26 @@ func TestBingWrites_RejectBadInput(t *testing.T) {
 		run  func() (WriteResult, error)
 		want string
 	}{
-		"unknown entity type":       {status("budget", "1"), "invalid entity type"},
-		"bare ad group ID":          {status("ad_group", "11"), "campaignId~id"},
-		"unknown campaign":          {status("campaign", "404"), "not found"},
-		"unknown ad group":          {status("ad_group", "1~404"), "not found"},
-		"unknown ad":                {status("ad", "11~404"), "not found"},
-		"unknown keyword":           {status("keyword", "11~404"), "not found"},
-		"bid jump":                  {bid(BingUpdateKeywordBidArgs{KeywordID: "21", NewBid: 3}), "ADS_MAX_BID_INCREASE_PCT"},
-		"bid jump on default":       {bid(BingUpdateKeywordBidArgs{KeywordID: "22", NewBid: 3, CurrentBid: 1}), "ADS_MAX_BID_INCREASE_PCT"},
-		"clear onto a high default": {bid(BingUpdateKeywordBidArgs{KeywordID: "21", ClearBid: true, CurrentBid: 5}), "ADS_MAX_BID_INCREASE_PCT"},
-		"no bid":                    {bid(BingUpdateKeywordBidArgs{KeywordID: "21"}), "new_bid must be positive"},
-		"bid and clear":             {bid(BingUpdateKeywordBidArgs{KeywordID: "21", NewBid: 1, ClearBid: true}), "cannot be combined"},
-		"broad negative":            {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", Keywords: []string{"a"}, MatchType: "BROAD"}), "no broad negatives"},
-		"negatives on nothing":      {negatives(BingAddNegativeKeywordsArgs{Keywords: []string{"a"}, MatchType: "EXACT"}), "either campaign_id or ad_group_id"},
-		"negatives on both":         {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", AdGroupID: "11", Keywords: []string{"a"}, MatchType: "EXACT"}), "either campaign_id or ad_group_id"},
-		"no negatives":              {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", MatchType: "EXACT"}), "at least one keyword"},
-		"long keyword":              {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", Keywords: []string{strings.Repeat("a", 101)}, MatchType: "EXACT"}), "100 character limit"},
+		"unknown entity type":     {status("budget", "1"), "invalid entity type"},
+		"bare ad group ID":        {status("ad_group", "11"), "campaignId~id"},
+		"unknown campaign":        {status("campaign", "404"), "not found"},
+		"unknown ad group":        {status("ad_group", "1~404"), "not found"},
+		"unknown ad":              {status("ad", "11~404"), "not found"},
+		"unknown keyword":         {status("keyword", "11~404"), "not found"},
+		"bid jump":                {bid(BingUpdateKeywordBidArgs{KeywordID: "21", NewBid: 3}), "ADS_MAX_BID_INCREASE_PCT"},
+		"bid jump over inherited": {bid(BingUpdateKeywordBidArgs{CampaignID: "1", KeywordID: "22", NewBid: 9}), "ADS_MAX_BID_INCREASE_PCT"},
+		"inherited bid unknown":   {bid(BingUpdateKeywordBidArgs{KeywordID: "22", NewBid: 0.6}), "pass campaign_id"},
+		"clear, default unknown":  {bid(BingUpdateKeywordBidArgs{KeywordID: "21", ClearBid: true}), "pass campaign_id"},
+		"ad group without a bid": {func() (WriteResult, error) {
+			return runBingUpdateKeywordBid(ctx, c, BingUpdateKeywordBidArgs{CampaignID: "1", AdGroupID: "12", KeywordID: "22", NewBid: 1})
+		}, "has no default bid"},
+		"no bid":               {bid(BingUpdateKeywordBidArgs{KeywordID: "21"}), "new_bid must be positive"},
+		"bid and clear":        {bid(BingUpdateKeywordBidArgs{KeywordID: "21", NewBid: 1, ClearBid: true}), "cannot be combined"},
+		"broad negative":       {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", Keywords: []string{"a"}, MatchType: "BROAD"}), "no broad negatives"},
+		"negatives on nothing": {negatives(BingAddNegativeKeywordsArgs{Keywords: []string{"a"}, MatchType: "EXACT"}), "either campaign_id or ad_group_id"},
+		"negatives on both":    {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", AdGroupID: "11", Keywords: []string{"a"}, MatchType: "EXACT"}), "either campaign_id or ad_group_id"},
+		"no negatives":         {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", MatchType: "EXACT"}), "at least one keyword"},
+		"long keyword":         {negatives(BingAddNegativeKeywordsArgs{CampaignID: "1", Keywords: []string{strings.Repeat("a", 101)}, MatchType: "EXACT"}), "100 character limit"},
 		"remove unknown keyword": {func() (WriteResult, error) {
 			return runBingRemoveKeywords(ctx, c, BingRemoveKeywordsArgs{AdGroupID: "11", KeywordIDs: []string{"404"}})
 		}, "no keyword with ID 404"},

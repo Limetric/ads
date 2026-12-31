@@ -47,7 +47,10 @@ type PendingMutation struct {
 	// at confirm time without safety.go learning how any platform spells a
 	// budget: a staged write declares the number, and the guard compares it.
 	BudgetAmounts []float64 `json:"budget_amounts,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	// BidChange is the bid this write would change, for the same re-check
+	// against the bid-increase limit.
+	BidChange *bidChange `json:"bid_change,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 	// RequiresDouble marks destructive operations that need a second
 	// confirmation (issue #12). DoubleConfirmed is set once the first confirm
 	// has been consumed and the mutation re-staged under a fresh token.
@@ -78,6 +81,8 @@ type pendingWrite struct {
 	ResourceNames []string
 	// BudgetAmounts declares daily budget amounts for the shared spend cap.
 	BudgetAmounts []float64
+	// BidChange declares a bid change for the shared bid-increase limit.
+	BidChange *bidChange
 	// RequiresDouble forces a second confirmation for a write whose tool name
 	// does not already imply one.
 	RequiresDouble bool
@@ -99,6 +104,7 @@ func stageWrite(w pendingWrite) (*PendingMutation, error) {
 		Dispatch:       w.Dispatch,
 		ResourceNames:  w.ResourceNames,
 		BudgetAmounts:  w.BudgetAmounts,
+		BidChange:      w.BidChange,
 		CreatedAt:      time.Now().UTC(),
 		RequiresDouble: w.RequiresDouble || requiresDoubleConfirmation(w.Tool, nil, nil),
 	}

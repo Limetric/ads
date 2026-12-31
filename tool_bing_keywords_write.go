@@ -179,10 +179,10 @@ func bingRemovalList(ids []string, names map[string]string, where string) (strin
 type BingUpdateKeywordBidArgs struct {
 	AccountID  string  `json:"account_id,omitempty" jsonschema:"the Microsoft Advertising account that owns the keyword; omit to use the configured default account"`
 	AdGroupID  string  `json:"ad_group_id" jsonschema:"the ad group the keyword is in"`
+	CampaignID string  `json:"campaign_id,omitempty" jsonschema:"the campaign the ad group is in; required when the keyword has no bid of its own, or with clear_bid, to read the ad group's default bid"`
 	KeywordID  string  `json:"keyword_id" jsonschema:"the keyword whose bid to change"`
 	NewBid     float64 `json:"new_bid,omitempty" jsonschema:"the new bid in the account's currency (not micros), e.g. 1.25; required unless clear_bid is set"`
 	ClearBid   bool    `json:"clear_bid,omitempty" jsonschema:"remove the keyword's own bid so the ad group's default applies; cannot be combined with new_bid"`
-	CurrentBid float64 `json:"current_bid,omitempty" jsonschema:"the ad group's default bid; needed to check the size of the increase when the keyword has no bid of its own, or with clear_bid"`
 	Confirm    string  `json:"confirm,omitempty" jsonschema:"a confirm token from a previous preview; omit to preview"`
 }
 
@@ -213,25 +213,37 @@ func runBingUpdateKeywordBid(ctx context.Context, c *BingClient, args BingUpdate
 	if err != nil {
 		return WriteResult{}, toolError(tool, err)
 	}
-	// from and to are the bids in effect before and after: a keyword without its
-	// own bid uses the ad group's default, which is only known when it is passed.
-	from, to, now := args.CurrentBid, args.NewBid, "no bid of its own"
-	if own := keyword.Bid.value(); own != nil && *own > 0 {
-		from, now = *own, fmt.Sprintf("%.2f", *own)
+	own := 0.0
+	now := "no bid of its own"
+	if bid := keyword.Bid.value(); bid != nil && *bid > 0 {
+		own, now = *bid, fmt.Sprintf("%.2f", *bid)
+	}
+	// change holds the bids in effect: without its own bid, a keyword uses the
+	// ad group's default. That is read from the service, never taken from the
+	// caller, because the increase limit is only as good as its baseline.
+	change := bidChange{From: own, To: args.NewBid}
+	if own == 0 || args.ClearBid {
+		inherited, err := c.adGroupDefaultBid(ctx, accountID, args.CampaignID, adGroupID)
+		if err != nil {
+			return WriteResult{}, toolError(tool, fmt.Errorf("could not check the size of the bid change: %w", err))
+		}
+		if own == 0 {
+			change.From = inherited
+			now = fmt.Sprintf("the ad group's default of %.2f", inherited)
+		}
+		if args.ClearBid {
+			change.To = inherited
+		}
+	}
+	if err := revalidateBidChange(&change, loadSafetyConfig()); err != nil {
+		return WriteResult{}, toolError(tool, err)
 	}
 	var amount any = args.NewBid
 	summary := fmt.Sprintf("Set the bid of keyword %q (%s) to %.2f, now %s (account currency)", keyword.Text, keywordID, args.NewBid, now)
 	if args.ClearBid {
 		// A null amount is how Microsoft removes a keyword's own bid.
-		amount, to = nil, args.CurrentBid
-		summary = fmt.Sprintf("Clear the bid of keyword %q (%s), now %s, so the ad group's default applies", keyword.Text, keywordID, now)
-	}
-	if from > 0 && to > 0 {
-		if err := checkBidIncrease(from, to, loadSafetyConfig()); err != nil {
-			return WriteResult{}, toolError(tool, err)
-		}
-	} else {
-		summary += ". WARNING: this may raise the bid, and by how much was not checked. Pass current_bid with the ad group's default bid to check it"
+		amount = nil
+		summary = fmt.Sprintf("Clear the bid of keyword %q (%s), now %s, so the ad group's default of %.2f applies (account currency)", keyword.Text, keywordID, now, change.To)
 	}
 	update := map[string]any{"Id": keywordID, "Bid": map[string]any{"Amount": amount}}
 	return previewBingWrite(pendingWrite{
@@ -240,7 +252,34 @@ func runBingUpdateKeywordBid(ctx context.Context, c *BingClient, args BingUpdate
 		Summary:    summary,
 		Dispatch:   dispatchBingUpdateKeywords,
 		Operations: []any{map[string]any{"AdGroupId": adGroupID, "Keywords": []any{update}}},
+		BidChange:  &change,
 	})
+}
+
+// adGroupDefaultBid returns the bid that keywords without their own bid use.
+// Microsoft only looks ad groups up through their campaign.
+func (c *BingClient) adGroupDefaultBid(ctx context.Context, accountID, campaignID, adGroupID string) (float64, error) {
+	if campaignID == "" {
+		return 0, fmt.Errorf("pass campaign_id, so the ad group's default bid can be read")
+	}
+	campaignID, err := bingEntityID("campaign_id", campaignID)
+	if err != nil {
+		return 0, err
+	}
+	adGroups, err := c.ListAdGroups(ctx, accountID, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	for _, adGroup := range adGroups {
+		if adGroup.ID != adGroupID {
+			continue
+		}
+		if bid := adGroup.CpcBid.value(); bid != nil && *bid > 0 {
+			return *bid, nil
+		}
+		return 0, fmt.Errorf("ad group %s has no default bid — set one in the Microsoft Advertising UI first", adGroupID)
+	}
+	return 0, fmt.Errorf("ad group %s was not found in campaign %s", adGroupID, campaignID)
 }
 
 // BingAddNegativeKeywordsArgs adds negatives to a campaign or ad group.
@@ -409,7 +448,7 @@ func init() {
 	bid.Flags().StringVar(&bingKeywordBidArgs.KeywordID, "keyword-id", "", "keyword ID (required)")
 	bid.Flags().Float64Var(&bingKeywordBidArgs.NewBid, "new-bid", 0, "new bid in the account's currency")
 	bid.Flags().BoolVar(&bingKeywordBidArgs.ClearBid, "clear-bid", false, "remove the keyword's own bid so the ad group's default applies")
-	bid.Flags().Float64Var(&bingKeywordBidArgs.CurrentBid, "current-bid", 0, "the ad group's default bid, to check the increase when the keyword has no bid of its own or with --clear-bid")
+	bid.Flags().StringVar(&bingKeywordBidArgs.CampaignID, "campaign-id", "", "campaign the ad group is in; required with --clear-bid or when the keyword has no bid of its own")
 	_ = bid.MarkFlagRequired("ad-group-id")
 	_ = bid.MarkFlagRequired("keyword-id")
 	bingBiddingCmd.AddCommand(bid)
